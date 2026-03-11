@@ -56,14 +56,14 @@ gwc_2020 <- gwc %>%
 
 ###############################################################################
 # SECTION 2: FIT MIXED MODELS (ORIGINAL AND LOG SCALE)
-#  Random effect: Plot nested within Water (Water:Plot) accounts for
+#  Random effect: Plot  accounts for
 #  repeated sampling of the same plots across timepoints.
 ###############################################################################
 
 gwc_2020$GWC_log <- log(gwc_2020$GWC)
 
-m_orig <- lmer(GWC     ~ Water * Harvest + (1 | Water:Plot), data = gwc_2020)
-m_log  <- lmer(GWC_log ~ Water * Harvest + (1 | Water:Plot), data = gwc_2020)
+m_orig <- lmer(GWC     ~ Water * Harvest + (1 | Plot), data = gwc_2020)
+m_log  <- lmer(GWC_log ~ Water * Harvest + (1 | Plot), data = gwc_2020)
 
 ###############################################################################
 # SECTION 3: ASSUMPTION CHECKS
