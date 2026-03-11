@@ -45,16 +45,50 @@ ps_its <- readRDS("./data/ps.cki.L4.ITS.051325") %>%
   subset_samples(AverageDensity == "NA")
 
 ###############################################################################
-# SECTION 2: PREVALENCE FILTER FUNCTION
-#  Retains taxa present in > 80% of samples within the supplied phyloseq
-#  object. Applied separately to each treatment subset.
+# SECTION 2: HELPER FUNCTIONS
 ###############################################################################
 
+# Retains taxa present in > 80% of samples within the supplied phyloseq object.
+# Applied separately to each treatment subset before network construction.
 filter_by_prevalence <- function(ps) {
   min_presence <- round(0.8 * nsamples(ps))
   prune_taxa(
     apply(otu_table(ps), 1, function(x) sum(x > 0)) > min_presence,
     ps
+  )
+}
+
+# Reports the proportion of ASVs and reads retained after prevalence filtering,
+# relative to the unfiltered treatment subset. Results are accumulated across
+# all four treatments and written to Tables S10 (16S) and S11 (ITS).
+#
+# Parameters:
+#   original_ps — unfiltered phyloseq subset for this treatment × timepoint
+#   filtered_ps — prevalence-filtered phyloseq subset (input to SpiecEasi)
+#   row_label   — identifier for this row, e.g. "16S-T1F"
+report_kept <- function(original_ps, filtered_ps, row_label) {
+  original_present <- prune_taxa(taxa_sums(original_ps) > 0, original_ps)
+
+  kept_asv_n     <- ntaxa(filtered_ps)
+  orig_asv_n     <- ntaxa(original_present)
+  pct_asv_kept   <- round(100 * kept_asv_n / orig_asv_n, 2)
+
+  kept_reads     <- sum(otu_table(filtered_ps))
+  orig_reads     <- sum(otu_table(original_present))
+  pct_reads_kept <- round(100 * kept_reads / orig_reads, 2)
+
+  cat(sprintf(
+    "[%s] ASVs: %d / %d (%.2f%%) | Reads: %.0f / %.0f (%.2f%%)\n",
+    row_label, kept_asv_n, orig_asv_n, pct_asv_kept,
+    kept_reads, orig_reads, pct_reads_kept))
+
+  data.frame(
+    Label        = row_label,
+    ASVs         = kept_asv_n,
+    Pct_ASVs     = pct_asv_kept,
+    Total_reads  = kept_reads,
+    Pct_reads    = pct_reads_kept,
+    stringsAsFactors = FALSE
   )
 }
 
@@ -73,16 +107,19 @@ build_full_community_network <- function(harvest_val, water_val, label) {
 
   cat("\n=== Building full community network:", label, "===\n")
 
-  # --- Subset and filter ---
-  ps_16s_sub <- ps_16s %>%
-    subset_samples(Harvest == harvest_val & Water == water_val) %>%
-    filter_by_prevalence()
-  cat("16S ASVs after prevalence filter:", ntaxa(ps_16s_sub), "\n")
+  # --- Subset original (unfiltered) treatment slices for report_kept ---
+  ps_16s_orig <- ps_16s %>% subset_samples(Harvest == harvest_val & Water == water_val)
+  ps_its_orig <- ps_its %>% subset_samples(Harvest == harvest_val & Water == water_val)
 
-  ps_its_sub <- ps_its %>%
-    subset_samples(Harvest == harvest_val & Water == water_val) %>%
-    filter_by_prevalence()
+  # --- Prevalence filter ---
+  ps_16s_sub <- filter_by_prevalence(ps_16s_orig)
+  ps_its_sub <- filter_by_prevalence(ps_its_orig)
+  cat("16S ASVs after prevalence filter:", ntaxa(ps_16s_sub), "\n")
   cat("ITS ASVs after prevalence filter:", ntaxa(ps_its_sub), "\n")
+
+  # --- Report retention stats for Tables S10 and S11 ---
+  row_16s <- report_kept(ps_16s_orig, ps_16s_sub, paste0("16S-", label))
+  row_its <- report_kept(ps_its_orig, ps_its_sub, paste0("ITS-", label))
 
   # --- Add kingdom prefix to ensure unique ASV names after merging ---
   taxa_names(ps_16s_sub) <- paste0("16S_", taxa_names(ps_16s_sub))
@@ -132,15 +169,59 @@ build_full_community_network <- function(harvest_val, water_val, label) {
   saveRDS(se_obj, file.path(out_dir, paste0("network_", label, ".rds")))
   cat("Saved network_", label, ".rds\n", sep = "")
 
-  invisible(list(ps = ps_combined, se = se_obj))
+  invisible(list(ps = ps_combined, se = se_obj,
+                 stats_16s = row_16s, stats_its = row_its))
 }
 
 ###############################################################################
-# SECTION 4: RUN ALL FOUR TREATMENTS
+# SECTION 4: RUN ALL FOUR TREATMENTS AND WRITE TABLES S10 AND S11
 #  Comment out treatments already completed if resuming a partial run.
+#  Results from report_kept() are accumulated across treatments and written
+#  to CSVs matching the format of Supplementary Tables S10 (16S) and S11 (ITS).
 ###############################################################################
 
-build_full_community_network("T0", "H", "T0H")
-build_full_community_network("T1", "H", "T1H")
-build_full_community_network("T0", "F", "T0F")
-build_full_community_network("T1", "F", "T1F")
+out_t0h <- build_full_community_network("T0", "H", "T0H")
+out_t1h <- build_full_community_network("T1", "H", "T1H")
+out_t0f <- build_full_community_network("T0", "F", "T0F")
+out_t1f <- build_full_community_network("T1", "F", "T1F")
+
+# --- Compile Tables S10 and S11 ---
+# Parse Treatment and Timepoint back from the Label column
+format_table <- function(rows) {
+  bind_rows(rows) %>%
+    mutate(
+      Timepoint = sub(".*-(T[01]).*", "\\1", Label),
+      Treatment = sub(".*(H|F)$",
+                      ifelse(grepl("H$", Label), "Reduced", "Average"), Label),
+      Treatment = case_when(
+        grepl("H$", Label) ~ "Reduced",
+        grepl("F$", Label) ~ "Average"
+      )
+    ) %>%
+    select(Treatment, Timepoint, ASVs, Pct_ASVs, Total_reads, Pct_reads) %>%
+    rename(
+      `% of ASVs in unfractionated DNA` = Pct_ASVs,
+      `% of reads in unfractionated DNA` = Pct_reads
+    ) %>%
+    arrange(Treatment, Timepoint)
+}
+
+table_s10 <- format_table(list(
+  out_t0h$stats_16s, out_t1h$stats_16s,
+  out_t0f$stats_16s, out_t1f$stats_16s
+))
+
+table_s11 <- format_table(list(
+  out_t0h$stats_its, out_t1h$stats_its,
+  out_t0f$stats_its, out_t1f$stats_its
+))
+
+dir.create("./tables", showWarnings = FALSE)
+write.csv(table_s10, "./tables/TableS10_16S_fullcommunity_network.csv", row.names = FALSE)
+write.csv(table_s11, "./tables/TableS11_ITS_fullcommunity_network.csv", row.names = FALSE)
+
+cat("\n--- Table S10: 16S Full Community Network Filtering ---\n")
+print(table_s10)
+cat("\n--- Table S11: ITS Full Community Network Filtering ---\n")
+print(table_s11)
+cat("\nTables written to ./tables/\n")
