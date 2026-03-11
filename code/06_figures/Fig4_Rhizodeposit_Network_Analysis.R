@@ -344,6 +344,41 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
   print(as.data.frame(breakdown), row.names = FALSE, right = FALSE)
   sink()
   cat("   -> Saved summary_stats_", net_label, ".txt\n", sep = "")
+
+  # --- Table S8 (T1H only) ---
+  # Aggregates breakdown into the format used in Supplementary Table S8:
+  # one row per interaction category, with total edge count, % of total
+  # network, and % negative edges within each category.
+  if (net_label == "T1H") {
+    table_s8 <- breakdown %>%
+      group_by(Category) %>%
+      summarise(
+        Edge_count       = sum(Count),
+        Pct_total_network = round(100 * sum(Count) / num_edges, 1),
+        Pct_negative     = round(
+          100 * Count[Sign == "Negative"] / sum(Count), 1),
+        .groups = "drop"
+      ) %>%
+      bind_rows(
+        tibble(
+          Category          = "Total",
+          Edge_count        = num_edges,
+          Pct_total_network = 100,
+          Pct_negative      = round(100 * neg_edges / num_edges, 1)
+        )
+      ) %>%
+      # Reorder rows to match manuscript table order
+      mutate(Category = factor(Category,
+               levels = c("16S-16S", "ITS-ITS", "16S-ITS", "Total"))) %>%
+      arrange(Category)
+
+    s8_file <- file.path(out_dir, "TableS8_T1H_network_breakdown.csv")
+    write.csv(table_s8, s8_file, row.names = FALSE)
+    cat("   -> Saved TableS8_T1H_network_breakdown.csv\n")
+
+    cat("\n--- Table S8 preview ---\n")
+    print(as.data.frame(table_s8), row.names = FALSE)
+  }
 }
 
 ###############################################################################
