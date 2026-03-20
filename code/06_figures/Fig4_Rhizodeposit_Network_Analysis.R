@@ -1,5 +1,5 @@
 ###############################################################################
-#  FIGURE 4 + TABLE 1: Network Analysis, Topology, and Visualization
+#  FIGURE 4 + TABLE 1 + TABLE S8: Network Analysis, Topology, and Visualization
 #  -------------------------------------------------------------------------
 #  Reads saved SpiecEasi and phyloseq objects, builds igraph networks,
 #  computes node roles and topology statistics, and produces network plots.
@@ -12,17 +12,22 @@
 #    step4_save_summary_stats() writes summary_stats_{label}.txt for each
 #    treatment. Numbers are manually transferred to the manuscript table.
 #
-#  Run as a template: set `label`, `harvest_val`, `water_val` at the bottom
-#  and re-run for each treatment. Outputs go to ./results/networks/{label}/.
+#  Table S8 source:
+#    step4_save_summary_stats() writes TableS8_T1H_network_breakdown.csv
+#    for the T1H (Reduced April 13) network only.
+#
+#  Run as a template: set `label` at the bottom and re-run for each treatment.
+#  Outputs go to ./results/networks/{label}/.
 #
 #  Inputs:  ./data/networks/ps_{label}
 #           ./data/networks/network_{label}.rds
 #  Outputs: ./results/networks/{label}/
-#             Network_{label}_Clean.svg           (Fig 4, step3)
-#             Network_{label}_Keystones_Clean.svg  (Fig 4 T1H only, step5)
+#             Network_{label}_Clean.svg            (Fig. 4, step 3)
+#             Network_{label}_Keystones_Clean.svg  (Fig. 4 T1H only, step 5)
 #             keystones_detailed_{label}.csv
 #             edge_list_{label}.csv
 #             summary_stats_{label}.txt            (Table 1 source)
+#             TableS8_T1H_network_breakdown.csv    (T1H only)
 #             degree_dist_{label}.pdf/.svg         (diagnostic only)
 #             power_law_stats_{label}.txt          (diagnostic only)
 #
@@ -40,15 +45,15 @@ library(igraph)
 #  Shared across all four network plots for visual consistency.
 ###############################################################################
 
-col_bac <- "#377EB8"  # Blue — bacterial (16S) nodes
+col_bac <- "#377EB8"  # Blue  — bacterial (16S) nodes
 col_fun <- "#4DAF4A"  # Green — fungal (ITS) nodes
 
 col_pos   <- "gray30"   # Positive edge color
 col_neg   <- "#D55E00"  # Negative edge color (orange-red)
 
-width_int <- 3.0   # Inter-kingdom edges (thick)
-width_neg <- 1.0   # Intra-kingdom negative edges
-width_std <- 0.4   # Intra-kingdom positive edges (thin)
+width_int <- 3.0   # Inter-domain edges (thick)
+width_neg <- 1.0   # Intra-domain negative edges
+width_std <- 0.4   # Intra-domain positive edges (thin)
 
 base_size <- 1     # Node size base
 size_inc  <- 0.7   # Node size increment per degree unit
@@ -56,7 +61,7 @@ size_inc  <- 0.7   # Node size increment per degree unit
 ###############################################################################
 # SECTION 2: STEP 1 — BUILD NETWORK
 #  Extracts SpiecEasi edge weights, builds igraph object, computes node metrics
-#  (degree, betweenness, inter-kingdom links), assigns roles, and saves
+#  (degree, betweenness, inter-domain links), assigns roles, and saves
 #  keystones_detailed_{label}.csv and edge_list_{label}.csv.
 #
 #  Node roles assigned at 90th percentile thresholds:
@@ -65,7 +70,7 @@ size_inc  <- 0.7   # Node size increment per degree unit
 #    Hub:        degree >= 90th only
 #    Peripheral: neither
 #
-#  Cross-Kingdom Connector: > 50% inter-kingdom links AND degree >= 5
+#  Cross-Domain Connector: > 50% inter-domain links AND degree >= 5
 #  (degree >= 5 threshold excludes peripheral nodes with few connections)
 #
 #  Betweenness uses unweighted paths (weights = NA): SpiecEasi edge weights
@@ -110,13 +115,13 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
 
   # Build keystone table
   keystone_df <- data.frame(
-    ASV                 = V(g)$name,
-    Kingdom             = V(g)$type,
-    Degree              = node_degrees,
-    Betweenness         = node_betweenness,
-    Inter_Kingdom_Links = node_inter_links,
-    Pct_Inter_Kingdom   = node_pct_inter,
-    stringsAsFactors    = FALSE
+    ASV               = V(g)$name,
+    Domain            = V(g)$type,
+    Degree            = node_degrees,
+    Betweenness       = node_betweenness,
+    Inter_Domain_Links = node_inter_links,
+    Pct_Inter_Domain  = node_pct_inter,
+    stringsAsFactors  = FALSE
   )
 
   tax_df <- as.data.frame(as(tax_table(ps_object), "matrix")) %>%
@@ -137,13 +142,13 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
     TRUE                                      ~ "Peripheral"
   )
 
-  # Cross-Kingdom Connector: conservative degree >= 5 cutoff
+  # Cross-Domain Connector: > 50% inter-domain links AND degree >= 5
   keystone_merged$Cross_Connector <- ifelse(
-    keystone_merged$Pct_Inter_Kingdom > 50 & keystone_merged$Degree >= 5,
+    keystone_merged$Pct_Inter_Domain > 50 & keystone_merged$Degree >= 5,
     "Yes", "No"
   )
 
-  # Flag ASVs qualifying as both Broker-Hub and Cross-Kingdom Connector
+  # Flag ASVs qualifying as both Broker-Hub and Cross-Domain Connector
   # Primary classification remains Broker-Hub; overlap flagged in Dual_Role
   overlap_asvs <- keystone_merged %>%
     filter(Role == "Broker-Hub" & Cross_Connector == "Yes") %>%
@@ -151,10 +156,10 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
 
   if (length(overlap_asvs) > 0) {
     message(net_label, ": ", length(overlap_asvs),
-            " taxa qualify as both Broker-Hub and Cross-Kingdom Connector.")
+            " taxa qualify as both Broker-Hub and Cross-Domain Connector.")
     message("  Classified as Broker-Hub; flagged in Dual_Role column.")
   } else {
-    message(net_label, ": No overlap between Broker-Hubs and Cross-Kingdom Connectors.")
+    message(net_label, ": No overlap between Broker-Hubs and Cross-Domain Connectors.")
   }
 
   keystone_merged$Dual_Role <- ifelse(
@@ -168,11 +173,11 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
   cat("   -> Saved keystones_detailed_", net_label, ".csv\n", sep = "")
 
   message(net_label, " role counts:")
-  message("  Broker-Hubs:                         ", sum(keystone_merged$Role == "Broker-Hub"))
-  message("  Brokers:                             ", sum(keystone_merged$Role == "Broker"))
-  message("  Hubs:                                ", sum(keystone_merged$Role == "Hub"))
-  message("  Cross-Kingdom Connectors (deg >= 5): ", sum(keystone_merged$Cross_Connector == "Yes"))
-  message("  Dual-role (Broker-Hub + Connector):  ", length(overlap_asvs))
+  message("  Broker-Hubs:                          ", sum(keystone_merged$Role == "Broker-Hub"))
+  message("  Brokers:                              ", sum(keystone_merged$Role == "Broker"))
+  message("  Hubs:                                 ", sum(keystone_merged$Role == "Hub"))
+  message("  Cross-Domain Connectors (deg >= 5):   ", sum(keystone_merged$Cross_Connector == "Yes"))
+  message("  Dual-role (Broker-Hub + Connector):   ", length(overlap_asvs))
 
   # Edge list
   el      <- as_edgelist(g)
@@ -200,8 +205,6 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
 
 ###############################################################################
 # SECTION 3: STEP 2 — DEGREE DISTRIBUTION (DIAGNOSTIC ONLY)
-#  Saves degree distribution plots and power-law fit statistics.
-#  Not included in the manuscript.
 ###############################################################################
 
 step2_analyze_topology <- function(g, out_dir, net_label) {
@@ -243,8 +246,7 @@ step2_analyze_topology <- function(g, out_dir, net_label) {
 }
 
 ###############################################################################
-# SECTION 4: STEP 3 — STANDARD NETWORK PLOT (Fig 4: T0H, T0F, T1F)
-#  Clean network visualization with no keystone labels.
+# SECTION 4: STEP 3 — STANDARD NETWORK PLOT (Fig. 4: T0H, T0F, T1F)
 ###############################################################################
 
 step3_plot_standard <- function(g, out_dir, net_label) {
@@ -275,8 +277,7 @@ step3_plot_standard <- function(g, out_dir, net_label) {
 }
 
 ###############################################################################
-# SECTION 5: STEP 4 — SUMMARY STATISTICS (Table 1 source)
-#  Writes summary_stats_{label}.txt. Numbers are manually copied to Table 1.
+# SECTION 5: STEP 4 — SUMMARY STATISTICS (Table 1 source + Table S8 for T1H)
 ###############################################################################
 
 step4_save_summary_stats <- function(g, out_dir, net_label) {
@@ -292,7 +293,7 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
   avg_clust   <- transitivity(g, type = "global")
   net_density <- edge_density(g)
 
-  g_abs <- g
+  g_abs           <- g
   E(g_abs)$weight <- abs(E(g)$weight)
   comm      <- cluster_fast_greedy(g_abs)
   mod_score <- modularity(comm)
@@ -300,7 +301,7 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
   el      <- as_edgelist(g)
   v_types <- setNames(V(g)$type, V(g)$name)
 
-  breakdown <- data.frame(
+  edge_df <- data.frame(
     Source  = el[, 1],
     Target  = el[, 2],
     Weight  = E(g)$weight,
@@ -312,7 +313,9 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
       SrcType == "16S" & TgtType == "16S" ~ "16S-16S",
       SrcType == "ITS" & TgtType == "ITS" ~ "ITS-ITS",
       TRUE                                ~ "16S-ITS"
-    )) %>%
+    ))
+
+  breakdown <- edge_df %>%
     group_by(Category, Sign) %>%
     summarise(Count = n(), .groups = "drop_last") %>%
     mutate(Pct_Within_Cat = round(100 * Count / sum(Count), 2)) %>%
@@ -345,18 +348,15 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
   sink()
   cat("   -> Saved summary_stats_", net_label, ".txt\n", sep = "")
 
-  # --- Table S8 (T1H only) ---
-  # Aggregates breakdown into the format used in Supplementary Table S8:
-  # one row per interaction category, with total edge count, % of total
-  # network, and % negative edges within each category.
+  # Table S8: T1H only — per-category edge counts and % negative
+  # Computed from edge_df directly to avoid within-summarise indexing issues
   if (net_label == "T1H") {
-    table_s8 <- breakdown %>%
+    table_s8 <- edge_df %>%
       group_by(Category) %>%
       summarise(
-        Edge_count       = sum(Count),
-        Pct_total_network = round(100 * sum(Count) / num_edges, 1),
-        Pct_negative     = round(
-          100 * Count[Sign == "Negative"] / sum(Count), 1),
+        Edge_count        = n(),
+        Pct_total_network = round(100 * n() / num_edges, 1),
+        Pct_negative      = round(100 * sum(Sign == "Negative") / n(), 1),
         .groups = "drop"
       ) %>%
       bind_rows(
@@ -367,7 +367,6 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
           Pct_negative      = round(100 * neg_edges / num_edges, 1)
         )
       ) %>%
-      # Reorder rows to match manuscript table order
       mutate(Category = factor(Category,
                levels = c("16S-16S", "ITS-ITS", "16S-ITS", "Total"))) %>%
       arrange(Category)
@@ -382,9 +381,10 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
 }
 
 ###############################################################################
-# SECTION 6: STEP 5 — KEYSTONE NETWORK PLOT (Fig 4: T1H only)
-#  Highlights top Broker-Hubs (black border) and Cross-Kingdom Connectors
-#  (cyan border) with numbered labels. Numbers keyed to printed taxon table.
+# SECTION 6: STEP 5 — KEYSTONE NETWORK PLOT (Fig. 4: T1H only)
+#  Top 5 Broker-Hubs selected by betweenness (black border).
+#  Top 5 Cross-Domain Connectors selected by % inter-domain links,
+#  with betweenness as tiebreaker (cyan border).
 ###############################################################################
 
 step5_plot_keystones <- function(g, out_dir, net_label, keystone_csv_path,
@@ -393,14 +393,16 @@ step5_plot_keystones <- function(g, out_dir, net_label, keystone_csv_path,
 
   df_keys <- read.csv(keystone_csv_path)
 
-  top_brokers    <- df_keys %>%
+  top_brokers <- df_keys %>%
     filter(Role == "Broker-Hub") %>%
     arrange(desc(Betweenness)) %>%
     head(n_top_brokers)
-  top_conns      <- df_keys %>%
+
+  top_conns <- df_keys %>%
     filter(Cross_Connector == "Yes") %>%
-    arrange(desc(Pct_Inter_Kingdom)) %>%
+    arrange(desc(Pct_Inter_Domain), desc(Betweenness)) %>%  # tiebreaker
     head(n_top_connectors)
+
   highlight_asvs <- unique(c(top_brokers$ASV, top_conns$ASV))
   asv_to_num     <- setNames(seq_along(highlight_asvs), highlight_asvs)
 
@@ -414,8 +416,8 @@ step5_plot_keystones <- function(g, out_dir, net_label, keystone_csv_path,
   V(g)$frame.width[V(g)$name %in% highlight_asvs]  <- 3.0
 
   V(g)$label <- NA
-  nodes_to_label <- V(g)$name[V(g)$name %in% highlight_asvs]
-  V(g)$label[V(g)$name %in% highlight_asvs] <- asv_to_num[nodes_to_label]
+  V(g)$label[V(g)$name %in% highlight_asvs] <-
+    asv_to_num[V(g)$name[V(g)$name %in% highlight_asvs]]
   V(g)$label.color <- "white"
   V(g)$label.font  <- 2
   V(g)$label.cex   <- 1.4
@@ -429,7 +431,8 @@ step5_plot_keystones <- function(g, out_dir, net_label, keystone_csv_path,
   E(g)$width <- ifelse(is_inter, width_int,
                        ifelse(!is_pos, width_neg, width_std))
 
-  fname <- file.path(out_dir, paste0("Network_", net_label, "_Keystones_Clean.svg"))
+  fname <- file.path(out_dir,
+                     paste0("Network_", net_label, "_Keystones_Clean.svg"))
   svg(fname, width = 10, height = 10)
   par(mar = c(0, 0, 0, 0))
   set.seed(123)
@@ -437,10 +440,11 @@ step5_plot_keystones <- function(g, out_dir, net_label, keystone_csv_path,
   dev.off()
   cat("   -> Saved", fname, "\n")
 
-  # Print numbered key to console for manuscript reference
+  # Print numbered key for manuscript reference
   cat("\n--- KEYSTONE ID KEY ---\n")
   key_df <- data.frame(
-    ID    = asv_to_num,
+    ID    = as.integer(asv_to_num),
+    ASV   = names(asv_to_num),
     Taxon = paste0(
       df_keys$Family[match(names(asv_to_num), df_keys$ASV)],
       " (", df_keys$Genus[match(names(asv_to_num), df_keys$ASV)], ")"
@@ -451,28 +455,28 @@ step5_plot_keystones <- function(g, out_dir, net_label, keystone_csv_path,
 
 ###############################################################################
 # SECTION 7: EXECUTE — TEMPLATE
-#  Set label, harvest_val, water_val, then run all steps.
-#  Fig 4 panels:
-#    T0H, T0F, T1F → steps 1, 2, 3, 4 (step3_plot_standard)
-#    T1H            → steps 1, 2, 3, 4, 5 (step5_plot_keystones for the figure)
+#  Set label, then run all steps.
+#  Fig. 4 panels:
+#    T0H, T0F, T1F → steps 1-4 (step3_plot_standard)
+#    T1H            → steps 1-5 (step5_plot_keystones for the main figure)
 ###############################################################################
 
-# --- SET THESE THREE VARIABLES ---
-label       <- "T1H"   # T0H | T1H | T0F | T1F
-# ---------------------------------
+# --- SET THIS VARIABLE ---
+label    <- "T1H"   # T0H | T1H | T0F | T1F
+# -------------------------
 
-out_path  <- file.path("./results/networks", label)
-csv_file  <- file.path(out_path, paste0("keystones_detailed_", label, ".csv"))
+out_path <- file.path("./results/networks", label)
+csv_file <- file.path(out_path, paste0("keystones_detailed_", label, ".csv"))
 
-se_obj    <- readRDS(file.path("./data/networks", paste0("network_", label, ".rds")))
-ps_obj    <- readRDS(file.path("./data/networks", paste0("ps_", label)))
+se_obj   <- readRDS(file.path("./data/networks", paste0("network_", label, ".rds")))
+ps_obj   <- readRDS(file.path("./data/networks", paste0("ps_", label)))
 
 g_obj <- step1_build_network(se_obj, ps_obj, out_path, label)
 step2_analyze_topology(g_obj, out_path, label)    # diagnostic only
 step3_plot_standard(g_obj, out_path, label)
 step4_save_summary_stats(g_obj, out_path, label)
 
-# Step 5 only for T1H (keystone-highlighted version is the Fig 4 panel for T1H)
+# Step 5 only for T1H
 if (label == "T1H") {
   step5_plot_keystones(g_obj, out_path, label, csv_file)
 }
