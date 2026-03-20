@@ -1,5 +1,5 @@
 ###############################################################################
-#  SUPPLEMENTARY FIGURE S3: GeoChip Differential Abundance Volcano Plots
+#  SUPPLEMENTARY FIGURE S4: GeoChip Differential Abundance Volcano Plots
 #  -------------------------------------------------------------------------
 #  Identifies differentially abundant functional gene probes between reduced
 #  and average precipitation treatments using limma on GeoChip 5 microarray
@@ -16,47 +16,50 @@
 #    for heteroscedasticity. Four contrasts are tested and written to CSV;
 #    the figure plots the overall main effect (Half_vs_Full_main).
 #
-#  Probe filtering: retained if present (non-NA) in ≥ 50% of samples within
+#  Probe filtering: retained if present (non-NA) in >= 50% of samples within
 #  each precipitation treatment group.
 #
-#  Input files (place in ./geochip/):
-#    geochip5.config20220808.rda       — GeoChip probe annotation
-#    CKI.Normalized.Result.*.txt       — normalized signal intensities
-#    CKI.geochip.norm.setting.*.csv    — sample metadata (skip = 38 header rows)
+#  Note: GeoChip targets total community DNA, which includes genes from
+#  dormant organisms and extracellular DNA. Results reflect community-wide
+#  functional gene repertoire rather than active gene expression.
+#  Only 0.2% of surveyed genes were differentially abundant (FDR < 0.05).
+#
+#  Input files (place in ./data/geochip/):
+#    geochip5.config20220808.rda
+#    CKI.Normalized.Result.*.txt
+#    CKI.geochip.norm.setting.*.csv
 #
 #  Outputs:
 #    ./geochip/geochip_out/c_deg/
-#      geochip_{contrast}_carbon_deg_results.csv   (one per contrast)
-#      FigS3A_Volcano_Half_vs_Full_main.svg         (Fig S3 panel A)
+#      geochip_{contrast}_carbon_deg_results.csv
+#      FigS4A_Volcano_Half_vs_Full_main.svg
 #    ./geochip/geochip_out/stress/
-#      geochip_{contrast}_stress_results.csv        (one per contrast)
-#      FigS3B_Volcano_Half_vs_Full_main.svg         (Fig S3 panel B)
+#      geochip_{contrast}_stress_results.csv
+#      FigS4B_Volcano_Half_vs_Full_main.svg
 #
-#  DATA FILES: Download from Zenodo [DOI] and place in ./geochip/.
+#  DATA FILES: Download from Zenodo [DOI] and place in ./data/geochip/.
 #  See README.md for full instructions.
 ###############################################################################
 
-suppressPackageStartupMessages({
-  library(tidyverse)
-  library(limma)
-  library(RColorBrewer)
-})
+library(tidyverse)
+library(limma)
+library(RColorBrewer)
 
 ###############################################################################
 # SECTION 1: SHARED INPUTS
 ###############################################################################
 
-conf_rda   <- "./geochip/geochip5.config20220808.rda"
-result_txt <- "./geochip/CKI.Normalized.Result.b7022ee89ac6910144438626bbdce7f5.txt"
-sample_csv <- "./geochip/CKI.geochip.norm.setting.20220829.csv"
+conf_rda   <- "./data/geochip/geochip5.config20220808.rda"
+result_txt <- "./data/geochip/CKI.Normalized.Result.b7022ee89ac6910144438626bbdce7f5.txt"
+sample_csv <- "./data/geochip/CKI.geochip.norm.setting.20220829.csv"
 
-min_prop_present_grp <- 0.50   # probe must be non-NA in >= 50% of samples per group
-use_array_weights    <- TRUE   # arrayWeights() to account for heteroscedasticity
+min_prop_present_grp   <- 0.50   # probe must be non-NA in >= 50% of samples per group
+use_array_weights      <- TRUE   # arrayWeights() to account for heteroscedasticity
 use_between_array_norm <- FALSE  # quantile normalization (off; data already normalized)
 
 ###############################################################################
 # SECTION 2: LOAD SHARED DATA
-#  All three files are loaded once and reused for both panels.
+#  All three files loaded once and reused for both panels.
 ###############################################################################
 
 load(conf_rda)   # loads 'gc' list object with probe annotations
@@ -79,53 +82,44 @@ cat("Microbial probes retained:", nrow(gc_microbial), "of", nrow(gc_dat), "\n")
 
 ###############################################################################
 # SECTION 3: SHARED ANALYSIS FUNCTION
-#  Runs limma differential abundance for a pre-filtered probe set and returns
-#  annotated results for all four contrasts.
-#
-#  Parameters:
-#    gc_subset  — data frame of probes to test (rows = probes, must include
-#                 uniqueID and annotation columns)
-#    ann_col    — column used for coloring volcano points (subcategory1 or 2)
-#    outdir     — directory for CSV outputs
-#    suffix     — file suffix for CSVs (e.g. "carbon_deg" or "stress")
 ###############################################################################
 
 run_geochip_limma <- function(gc_subset, ann_col, outdir, suffix) {
 
   dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 
-  # --- Build expression matrix ---
+  # Build expression matrix
   expr <- as.matrix(gc_subset[, sample_cols])
   storage.mode(expr) <- "numeric"
   rownames(expr)     <- gc_subset$uniqueID
   cat("\nExpression matrix:", nrow(expr), "probes x", ncol(expr), "samples\n")
 
-  # --- Align sample metadata ---
-  smeta             <- trt_dat[match(colnames(expr), trt_dat$SampleID), , drop = FALSE]
-  rownames(smeta)   <- smeta$SampleID
-  smeta$Group       <- factor(smeta$Group,   levels = c("Full", "Half"))
-  smeta$Harvest     <- factor(smeta$Harvest, levels = c("T0",   "T1"))
+  # Align sample metadata
+  smeta           <- trt_dat[match(colnames(expr), trt_dat$SampleID), , drop = FALSE]
+  rownames(smeta) <- smeta$SampleID
+  smeta$Group     <- factor(smeta$Group,   levels = c("Full", "Half"))
+  smeta$Harvest   <- factor(smeta$Harvest, levels = c("T0",   "T1"))
 
-  # --- Probe presence filter: >= 50% non-NA in each treatment group ---
-  grp_full <- smeta$Group == "Full"
-  grp_half <- smeta$Group == "Half"
+  # Probe presence filter: >= 50% non-NA in each treatment group
+  grp_full    <- smeta$Group == "Full"
+  grp_half    <- smeta$Group == "Half"
   keep_probes <- rowMeans(!is.na(expr[, grp_full, drop = FALSE])) >= min_prop_present_grp &
                  rowMeans(!is.na(expr[, grp_half, drop = FALSE])) >= min_prop_present_grp
-  expr      <- expr[keep_probes, , drop = FALSE]
-  gc_subset <- gc_subset[keep_probes, , drop = FALSE]
+  expr        <- expr[keep_probes, , drop = FALSE]
+  gc_subset   <- gc_subset[keep_probes, , drop = FALSE]
   cat("Probes after presence filter:", nrow(expr), "\n")
 
-  # --- Log2 transform ---
+  # Log2 transform
   expr_log <- log2(expr + 1)
   if (use_between_array_norm) {
     expr_log <- normalizeBetweenArrays(expr_log, method = "quantile")
   }
 
-  # --- Design matrix: Group x Harvest interaction model ---
-  design          <- model.matrix(~ Group * Harvest, data = smeta)
+  # Design matrix: Group x Harvest interaction model
+  design           <- model.matrix(~ Group * Harvest, data = smeta)
   colnames(design) <- make.names(colnames(design))
 
-  # --- Fit with array weights ---
+  # Fit with array weights
   if (use_array_weights) {
     aw  <- arrayWeights(expr_log, design)
     fit <- lmFit(expr_log, design, weights = aw)
@@ -133,11 +127,11 @@ run_geochip_limma <- function(gc_subset, ann_col, outdir, suffix) {
     fit <- lmFit(expr_log, design)
   }
 
-  # --- Contrasts ---
-  # Half_vs_Full_T0:   effect of water reduction at T0
-  # Half_vs_Full_T1:   effect of water reduction at T1
-  # Interaction:       whether water effect differs between T0 and T1
-  # Half_vs_Full_main: overall main effect (simple average across harvests)
+  # Contrasts:
+  #   Half_vs_Full_T0:   water reduction effect at T0
+  #   Half_vs_Full_T1:   water reduction effect at T1
+  #   Interaction:       whether water effect differs between timepoints
+  #   Half_vs_Full_main: overall main effect (averaged across harvests)
   contrast.matrix <- makeContrasts(
     Half_vs_Full_T0   = GroupHalf,
     Half_vs_Full_T1   = GroupHalf + GroupHalf.HarvestT1,
@@ -147,7 +141,7 @@ run_geochip_limma <- function(gc_subset, ann_col, outdir, suffix) {
   )
   fit2 <- eBayes(contrasts.fit(fit, contrast.matrix))
 
-  # --- Extract and annotate results for all contrasts, write CSVs ---
+  # Extract and annotate results for all contrasts
   ann_cols <- c("uniqueID", "gene", "species", "annotation", ann_col, "lineage")
   ann      <- gc_subset[, intersect(ann_cols, names(gc_subset)), drop = FALSE]
 
@@ -165,9 +159,11 @@ run_geochip_limma <- function(gc_subset, ann_col, outdir, suffix) {
     cat(sprintf("  %s: %d probes tested; FDR<0.05: %d; FDR<0.10: %d\n",
                 coef_name, nrow(res_annot), n05, n10))
 
-    write.csv(res_annot,
-              file.path(outdir, paste0("geochip_", coef_name, "_", suffix, "_results.csv")),
-              row.names = FALSE)
+    out_file <- file.path(outdir,
+                          paste0("geochip_", coef_name, "_", suffix, "_results.csv"))
+    write.csv(res_annot, out_file, row.names = FALSE)
+    cat("  Saved:", out_file, "\n")
+
     results_list[[coef_name]] <- res_annot
   }
 
@@ -176,23 +172,17 @@ run_geochip_limma <- function(gc_subset, ann_col, outdir, suffix) {
 
 ###############################################################################
 # SECTION 4: VOLCANO PLOT FUNCTION
-#  Produces a single volcano plot for one contrast, colored by the annotation
-#  column used for that panel (subcategory2 for A, subcategory1 for B).
-#
-#  The figure plots -log10(FDR) on y-axis (not raw p-value) as this directly
-#  shows the BH-adjusted threshold used for significance calls.
+#  Plots -log10(FDR) vs log2 fold change for the main effect contrast.
 ###############################################################################
 
 make_volcano <- function(res_annot, ann_col, outdir, panel_label) {
 
-  # Dark2 palette (8 colors) + 1 extra for panels with up to 9 categories
-  n_cats  <- length(unique(res_annot[[ann_col]]))
-  pal     <- c(brewer.pal(min(8, n_cats), "Dark2"),
-               if (n_cats > 8) "#a6cee3" else NULL)
+  n_cats <- length(unique(res_annot[[ann_col]]))
+  pal    <- c(brewer.pal(min(8, n_cats), "Dark2"),
+              if (n_cats > 8) "#a6cee3" else NULL)
 
-  volc <- res_annot %>%
-    mutate(P.Value = pmax(P.Value, .Machine$double.xmin))  # floor for log scale
-
+  volc  <- res_annot %>%
+    mutate(P.Value = pmax(P.Value, .Machine$double.xmin))
   x_max <- max(abs(volc$logFC), na.rm = TRUE)
 
   p <- ggplot(volc, aes(x = logFC, y = -log10(adj.P.Val),
@@ -215,25 +205,24 @@ make_volcano <- function(res_annot, ann_col, outdir, panel_label) {
     ) +
     theme_minimal(base_size = 14) +
     theme(
-      legend.position  = "right",
-      axis.title       = element_text(face = "bold"),
-      legend.title     = element_text(face = "bold"),
-      strip.text       = element_text(size = 9, face = "bold")
+      legend.position = "right",
+      axis.title      = element_text(face = "bold"),
+      legend.title    = element_text(face = "bold"),
+      strip.text      = element_text(size = 9, face = "bold")
     )
 
-  fname <- file.path(outdir, paste0(panel_label, "_Volcano_Half_vs_Full_main.svg"))
-  ggsave(fname, plot = p, width = 6, height = 4)
+  fname <- file.path(outdir,
+                     paste0(panel_label, "_Volcano_Half_vs_Full_main.svg"))
+  ggsave(fname, plot = p, width = 6, height = 4, device = "svg")
   cat("Saved:", fname, "\n")
   invisible(p)
 }
 
 ###############################################################################
-# SECTION 5: PANEL A — CARBON DEGRADATION GENES
-#  Probes: geneCategory == "C Cycling", subcategory1 == "Carbon Degradation"
-#  Colored by subcategory2 (substrate type)
+# SECTION 5: PANEL A — CARBON DEGRADATION GENES (FIG. S4A)
 ###############################################################################
 
-cat("\n====== PANEL A: Carbon Degradation ======\n")
+cat("\n====== PANEL A: Carbon Degradation (Fig. S4A) ======\n")
 
 gc_c_deg <- gc_microbial %>%
   filter(geneCategory == "C Cycling", subcategory1 == "Carbon Degradation")
@@ -244,16 +233,13 @@ res_a    <- run_geochip_limma(gc_c_deg, ann_col = "subcategory2",
                               outdir = outdir_a, suffix = "carbon_deg")
 
 make_volcano(res_a$results[["Half_vs_Full_main"]], ann_col = "subcategory2",
-             outdir = outdir_a, panel_label = "FigS3A")
+             outdir = outdir_a, panel_label = "FigS4A")
 
 ###############################################################################
-# SECTION 6: PANEL B — STRESS RESPONSE GENES
-#  Probes: geneCategory == "Stress", restricted to five water-stress-relevant
-#  subcategories (osmotic, oxidative, oxygen limitation, envelope, general)
-#  Colored by subcategory1 (stress category)
+# SECTION 6: PANEL B — STRESS RESPONSE GENES (FIG. S4B)
 ###############################################################################
 
-cat("\n====== PANEL B: Stress Response ======\n")
+cat("\n====== PANEL B: Stress Response (Fig. S4B) ======\n")
 
 water_stress_cats <- c("Osmotic stress", "Oxygen limitation", "General stress",
                        "Envelope stress", "Oxidative stress")
@@ -267,8 +253,8 @@ res_b    <- run_geochip_limma(gc_stress, ann_col = "subcategory1",
                               outdir = outdir_b, suffix = "stress")
 
 make_volcano(res_b$results[["Half_vs_Full_main"]], ann_col = "subcategory1",
-             outdir = outdir_b, panel_label = "FigS3B")
+             outdir = outdir_b, panel_label = "FigS4B")
 
-cat("\n====== FigS3 complete ======\n")
+cat("\n====== Fig. S4 complete ======\n")
 cat("Panel A outputs:", outdir_a, "\n")
 cat("Panel B outputs:", outdir_b, "\n")
