@@ -3,9 +3,9 @@
 #  -------------------------------------------------------------------------
 #  Fits van Genuchten (1980) soil water retention curves to pressure plate
 #  data from three plots at Hopland Research and Extension Center, CA.
-#  Fitted parameters (theta_r, theta_s, alpha, n) are used downstream in
-#  Fig1_VWC_MatricPotential.R to calculate daily matric potential (psi) and
-#  relative hydraulic conductivity (Kr) from EC-5 sensor VWC data.
+#  Fitted parameters (theta_r, theta_s, alpha, n) are used downstream in:
+#    - Fig1_VWC_MatricPotential.R  (daily psi and Kr from EC-5 sensor data)
+#    - Fig1E_TransportModeling.R   (rhizodeposit transport capacity modeling)
 #
 #  Model: theta(h) = theta_r + (theta_s - theta_r) / (1 + (alpha*h)^n)^m
 #  where m = 1 - 1/n (Mualem constraint)
@@ -14,7 +14,8 @@
 #  estimated from bulk density (theta_s = 1 - BD/2.65).
 #
 #  Input:  ./data/water_release_cki.csv
-#  Output: printed parameter table + retention curve plot
+#  Output: ./data/vg_parameters_fitted.csv
+#          ./figures/VanGenuchten_RetentionCurves.svg
 #
 #  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
 #  repo root, or update the file paths below to match your local structure.
@@ -95,13 +96,17 @@ rep_parameters <- df_augmented %>%
     )
   })
 
-# Print fitted parameters
+# Pivot to wide format and add m = 1 - 1/n
 plot_params <- rep_parameters %>%
   pivot_wider(names_from = term, values_from = estimate) %>%
   mutate(m = 1 - 1/n)
 
 cat("=== Fitted Van Genuchten Parameters ===\n")
 print(plot_params)
+
+# Save fitted parameters for use in downstream scripts
+write.csv(plot_params, "./data/vg_parameters_fitted.csv", row.names = FALSE)
+cat("Saved: ./data/vg_parameters_fitted.csv\n")
 
 ###############################################################################
 # SECTION 5: PLOT RETENTION CURVES WITH RAW DATA
@@ -112,9 +117,9 @@ curve_data <- plot_params %>%
   expand_grid(Pressure_cm = 10^seq(0, 6.5, length.out = 300)) %>%
   mutate(pred_VWC = vg_fun(Pressure_cm, thr, ths, alpha, n))
 
-ggplot() +
+p_retention <- ggplot() +
   # Fitted model curves
-  geom_line(data = curve_data,
+  geom_line(data  = curve_data,
             aes(x = Pressure_cm, y = pred_VWC, color = factor(Plot)),
             linewidth = 1) +
   # Raw pressure plate measurements
@@ -122,7 +127,7 @@ ggplot() +
              aes(x = Pressure_cm, y = VWC, color = factor(Plot)),
              size = 2.5) +
   # Saturation pseudo-points (hollow circles)
-  geom_point(data = filter(df_augmented, Pressure_cm == 1),
+  geom_point(data  = filter(df_augmented, Pressure_cm == 1),
              aes(x = Pressure_cm, y = VWC, color = factor(Plot)),
              shape = 1, size = 4, stroke = 1.2) +
   scale_x_log10(
@@ -130,9 +135,16 @@ ggplot() +
     labels = scales::trans_format("log10", scales::math_format(10^.x))
   ) +
   labs(
-    x      = "Matric suction (cm H\u2082O, log scale)",
-    y      = expression(Volumetric ~ water ~ content ~ (m^3*"/"*m^3)),
-    color  = "Plot",
+    x       = "Matric suction (cm H\u2082O, log scale)",
+    y       = expression(Volumetric ~ water ~ content ~ (m^3*"/"*m^3)),
+    color   = "Plot",
     caption = "Hollow circles = saturation pseudo-points estimated from bulk density"
   ) +
   theme_bw(base_size = 12)
+
+print(p_retention)
+
+ggsave("./figures/VanGenuchten_RetentionCurves.svg", p_retention,
+       width = 6, height = 4, device = "svg")
+
+cat("Saved: ./figures/VanGenuchten_RetentionCurves.svg\n")
