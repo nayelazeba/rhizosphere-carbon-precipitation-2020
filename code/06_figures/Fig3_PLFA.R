@@ -1,23 +1,27 @@
 ###############################################################################
-#  FIGURE 2C: Total Bacterial and Fungal PLFA Biomass
+#  FIGURE 3 PANELS C & D: Total Bacterial and Fungal PLFA Biomass
 #  -------------------------------------------------------------------------
-#  Two side-by-side boxplots of total bacterial and fungal PLFA biomass
-#  (pmol/g soil) under Average and Reduced precipitation treatments at
-#  T0 (March 12) and T1 (April 13), 2020.
+#  Two boxplots of total bacterial (Panel C) and fungal (Panel D) PLFA
+#  biomass (pmol/g soil) under Average and Reduced precipitation treatments
+#  at T0 (March 12) and T1 (April 13), 2020.
 #
 #  Bacterial PLFA = gram_neg + gram_pos + Anaerobe + Actinomycetes
 #  Fungal PLFA    = AM_fungi + Fungi
 #
-#  Statistical analysis: mixed two-way ANOVA with Plot as random effect.
-#  Model selection between original and log-transformed response based on
-#  Shapiro-Wilk normality of residuals, with Levene's test as tiebreaker.
-#  Fungi log-transformed with small constant (half of minimum non-zero value)
-#  to handle zeros prior to log transformation.
+#  Statistical analysis: two-way mixed-effects ANOVA with Plot as random
+#  intercept (lmerTest). Model selection between original and log-transformed
+#  response based on Shapiro-Wilk normality, with Levene's test as tiebreaker.
+#  Six samples with zero fungal PLFA handled by adding a small constant
+#  (half of minimum non-zero value) prior to log transformation.
+#
+#  Key results:
+#    Bacteria: P_water = 0.759, P_time = 0.059, P_water x time = 0.910
+#    Fungi:    P_water = 0.698, P_time = 0.383, P_water x time = 0.661
 #
 #  Inputs:  ./data/250904_CAT_processed.csv
 #           ./data/PLFA_sample_sheet_Sep2025.xlsx
-#  Output:  ./figures/Fig2C_PLFA_Bacteria.svg
-#           ./figures/Fig2C_PLFA_Fungi.svg
+#  Output:  ./figures/Fig3C_PLFA_Bacteria.svg
+#           ./figures/Fig3D_PLFA_Fungi.svg
 #
 #  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
 #  repo root, or update the file paths below to match your local structure.
@@ -26,10 +30,9 @@
 
 library(tidyverse)
 library(readxl)
-library(car)
-library(emmeans)
-library(lme4)
 library(lmerTest)
+library(emmeans)
+library(car)
 
 ###############################################################################
 # SECTION 1: LOAD AND PREPARE DATA
@@ -61,10 +64,12 @@ data_combined <- plfa_data %>%
   )
 
 ###############################################################################
-# SECTION 2: SHARED BOXPLOT THEME
+# SECTION 2: SHARED BOXPLOT FUNCTION
+#  p_water, p_time, p_interaction: p-values for annotation (run stats first)
 ###############################################################################
 
-plfa_boxplot <- function(data, y_var, y_label, y_max) {
+plfa_boxplot <- function(data, y_var, y_label, y_max,
+                         p_water, p_time, p_interaction) {
   ggplot(data, aes(x = harvest, y = .data[[y_var]], fill = water)) +
     geom_boxplot(
       position      = position_dodge(width = 0.8),
@@ -80,7 +85,19 @@ plfa_boxplot <- function(data, y_var, y_label, y_max) {
       size     = 2,
       alpha    = 0.8
     ) +
-    scale_fill_viridis_d(name = "Treatment") +
+
+    # P-value annotations
+    annotate("text", x = 0.6, y = y_max * 0.97,
+             label = paste0("P[water] == ", p_water), parse = TRUE,
+             size = 3.5, fontface = "bold", hjust = 0) +
+    annotate("text", x = 0.6, y = y_max * 0.90,
+             label = paste0("P[time] == ", p_time), parse = TRUE,
+             size = 3.5, fontface = "bold", hjust = 0) +
+    annotate("text", x = 0.6, y = y_max * 0.83,
+             label = paste0("P[water %*% time] == ", p_interaction),
+             parse = TRUE, size = 3.5, fontface = "italic", hjust = 0) +
+
+    scale_fill_viridis_d(name = "Water") +
     labs(x = "Timepoint", y = y_label) +
     coord_cartesian(ylim = c(0, y_max)) +
     theme_gray() +
@@ -93,15 +110,13 @@ plfa_boxplot <- function(data, y_var, y_label, y_max) {
 
 ###############################################################################
 # SECTION 3: SHARED MIXED ANOVA FUNCTION
-#  Fits original and log-transformed models, selects based on normality
-#  (Shapiro-Wilk), uses Levene's test as tiebreaker.
 #  log_constant: added before log transformation to handle zeros (fungi only).
 #                Set to 0 for bacteria (no zeros present).
 ###############################################################################
 
 run_plfa_anova <- function(data, response_var, log_constant = 0) {
 
-  log_var <- paste0(response_var, "_log")
+  log_var      <- paste0(response_var, "_log")
   data[[log_var]] <- log(data[[response_var]] + log_constant)
 
   formula_orig <- as.formula(paste(response_var, "~ water * harvest + (1 | plot)"))
@@ -112,13 +127,13 @@ run_plfa_anova <- function(data, response_var, log_constant = 0) {
 
   shap_orig <- shapiro.test(residuals(m_orig))
   shap_log  <- shapiro.test(residuals(m_log))
-  cat("Normality (Shapiro-Wilk) — original: p =", round(shap_orig$p.value, 4), "\n")
-  cat("Normality (Shapiro-Wilk) — log:      p =", round(shap_log$p.value,  4), "\n")
+  cat("Normality (original): p =", round(shap_orig$p.value, 4), "\n")
+  cat("Normality (log):      p =", round(shap_log$p.value,  4), "\n")
 
   lev_orig <- leveneTest(as.formula(paste(response_var, "~ water * harvest")), data = data)
   lev_log  <- leveneTest(as.formula(paste(log_var,      "~ water * harvest")), data = data)
-  cat("Levene's test — original: p =", round(lev_orig[["Pr(>F)"]][1], 4), "\n")
-  cat("Levene's test — log:      p =", round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
+  cat("Levene's (original):  p =", round(lev_orig[["Pr(>F)"]][1], 4), "\n")
+  cat("Levene's (log):       p =", round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
 
   if (shap_log$p.value > shap_orig$p.value & shap_log$p.value > 0.05) {
     use_log <- TRUE
@@ -140,7 +155,7 @@ run_plfa_anova <- function(data, response_var, log_constant = 0) {
   anova_tbl <- anova(final_model, type = 3)
   print(anova_tbl)
 
-  interaction_p <- anova_tbl[paste0("water:harvest"), "Pr(>F)"]
+  interaction_p <- anova_tbl["water:harvest", "Pr(>F)"]
 
   if (!is.na(interaction_p) && interaction_p < 0.05) {
     cat("\nSignificant interaction — comparing treatments at each harvest:\n\n")
@@ -187,42 +202,56 @@ run_plfa_anova <- function(data, response_var, log_constant = 0) {
       .groups = "drop"
     ) %>%
     print()
+
+  # Return ANOVA table for figure annotation
+  invisible(anova_tbl)
 }
 
 ###############################################################################
-# SECTION 4: BACTERIA — FIGURE AND STATS
+# SECTION 4: BACTERIA — STATS THEN FIGURE (PANEL C)
 ###############################################################################
 
-cat("=== TOTAL BACTERIAL PLFA ===\n")
+cat("=== TOTAL BACTERIAL PLFA (Fig. 3C) ===\n")
+anova_bact <- run_plfa_anova(data_combined, "total_bacteria", log_constant = 0)
 
-p_bacteria <- plfa_boxplot(data_combined, "total_bacteria",
-                           "Total Bacterial PLFA (pmol/g soil)",
-                           y_max = 150000)
+p_bacteria <- plfa_boxplot(
+  data_combined, "total_bacteria",
+  "Total Bacterial PLFA (pmol/g soil)",
+  y_max         = 150000,
+  p_water       = round(anova_bact["water",         "Pr(>F)"], 3),
+  p_time        = round(anova_bact["harvest",        "Pr(>F)"], 3),
+  p_interaction = round(anova_bact["water:harvest",  "Pr(>F)"], 3)
+)
 
-ggsave("./figures/Fig2C_PLFA_Bacteria.svg", p_bacteria,
+ggsave("./figures/Fig3C_PLFA_Bacteria.svg", p_bacteria,
        width = 3, height = 3, device = "svg")
-
-run_plfa_anova(data_combined, "total_bacteria", log_constant = 0)
+cat("Saved: ./figures/Fig3C_PLFA_Bacteria.svg\n")
 
 ###############################################################################
-# SECTION 5: FUNGI — FIGURE AND STATS
-#  Zeros present in total_fungi — log transformation uses a small constant
-#  (half of the minimum non-zero value) added before log to avoid log(0).
+# SECTION 5: FUNGI — STATS THEN FIGURE (PANEL D)
+#  Six samples with zero fungal PLFA — log constant added before transformation.
 ###############################################################################
 
-cat("\n=== TOTAL FUNGAL PLFA ===\n")
+cat("\n=== TOTAL FUNGAL PLFA (Fig. 3D) ===\n")
 
-p_fungi <- plfa_boxplot(data_combined, "total_fungi",
-                        "Total Fungal PLFA (pmol/g soil)",
-                        y_max = 20000)
-
-ggsave("./figures/Fig2C_PLFA_Fungi.svg", p_fungi,
-       width = 3, height = 3, device = "svg")
-
-# Calculate constant for zero-safe log transformation
 min_nonzero  <- min(data_combined$total_fungi[data_combined$total_fungi > 0])
 log_constant <- min_nonzero / 2
 cat("Zeros in total_fungi:", sum(data_combined$total_fungi == 0), "\n")
-cat("Log constant applied:", round(log_constant, 4), "(half of minimum non-zero value)\n\n")
+cat("Log constant applied:", round(log_constant, 4),
+    "(half of minimum non-zero value)\n\n")
 
-run_plfa_anova(data_combined, "total_fungi", log_constant = log_constant)
+anova_fung <- run_plfa_anova(data_combined, "total_fungi",
+                             log_constant = log_constant)
+
+p_fungi <- plfa_boxplot(
+  data_combined, "total_fungi",
+  "Total Fungal PLFA (pmol/g soil)",
+  y_max         = 20000,
+  p_water       = round(anova_fung["water",        "Pr(>F)"], 3),
+  p_time        = round(anova_fung["harvest",       "Pr(>F)"], 3),
+  p_interaction = round(anova_fung["water:harvest", "Pr(>F)"], 3)
+)
+
+ggsave("./figures/Fig3D_PLFA_Fungi.svg", p_fungi,
+       width = 3, height = 3, device = "svg")
+cat("Saved: ./figures/Fig3D_PLFA_Fungi.svg\n")
