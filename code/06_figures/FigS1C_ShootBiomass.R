@@ -1,32 +1,34 @@
-# =============================================================================
-# Fig. S1C — Above-ground shoot biomass under precipitation treatments
-# 
-# Description: Visualizes and statistically tests above-ground biomass
-#              at two sampling timepoints (Mar 12, Apr 13) under average
-#              and reduced precipitation treatments. Automatically selects
-#              between original and log-transformed response based on
-#              assumption testing (Shapiro-Wilk, Levene's test).
+###############################################################################
+#  FIGURE S1 PANEL C: Above-ground Shoot Biomass
+#  -------------------------------------------------------------------------
+#  Boxplot of above-ground dry biomass under Average and Reduced precipitation
+#  treatments at T0 (March 12) and T1 (April 13), 2020.
+#  Both 12C and 13C labeled samples included (Average: n = 10, Reduced: n = 12).
 #
-# Data:   Download from Zenodo [https://doi.org/XXXXXXXXXX] and place in ./data/
-#          Required file: plant_data/plant_biomass.txt
-# Output: ./figures/figS1C_shoot_biomass.svg
+#  Key results:
+#    Treatment (Water):    p = 0.187
+#    Harvest (Time):       p = 0.001
+#    Treatment x Harvest:  p = 0.927
 #
-# Author: Nayela Zeba
-# Date:   2026
-# =============================================================================
+#  Input:  ./data/plant_data/plant_biomass.txt
+#  Output: ./figures/FigS1C_ShootBiomass.svg
+#
+#  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
+#  repo root, or update the file paths below to match your local structure.
+#  See README.md for full instructions.
+###############################################################################
 
 library(tidyverse)
-library(car)
-library(emmeans)
-library(lme4)
 library(lmerTest)
+library(emmeans)
+library(car)
 
-# -----------------------------------------------------------------------------
-# Load and prepare data
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 1: LOAD AND PREPARE DATA
+###############################################################################
 
 shoot_biomass <- read.table(
-  file   = "./plant_data/plant_biomass.txt",
+  file   = "./data/plant_data/plant_biomass.txt",
   sep    = "\t",
   header = TRUE
 )
@@ -44,14 +46,15 @@ shoot_bio_l4 <- shoot_biomass %>%
       Harvest == "T1" ~ "Apr 13",
       TRUE ~ Harvest
     ),
-    Harvest    = factor(Harvest,    levels = c("Mar 12", "Apr 13")),
-    Treatment  = factor(Treatment,  levels = c("Average", "Reduced")),
-    Plot       = factor(Plot)
+    Harvest   = factor(Harvest,   levels = c("Mar 12", "Apr 13")),
+    Treatment = factor(Treatment, levels = c("Average", "Reduced")),
+    Plot      = factor(Plot)
   )
 
-# -----------------------------------------------------------------------------
-# Figure
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 2: FIGURE S1C
+#  P-values from two-way mixed-effects ANOVA.
+###############################################################################
 
 fig_shoot_biomass <- ggplot(
   shoot_bio_l4,
@@ -68,6 +71,18 @@ fig_shoot_biomass <- ggplot(
     size     = 2,
     alpha    = 0.5
   ) +
+
+  # P-value annotations (from lmerTest ANOVA)
+  annotate("text", x = 0.6, y = 55,
+           label = "P[water] == 0.187", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+  annotate("text", x = 0.6, y = 51,
+           label = "P[time] == 0.001", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+  annotate("text", x = 0.6, y = 47,
+           label = "P[water %*% time] == 0.927", parse = TRUE,
+           size = 3.5, fontface = "italic", hjust = 0) +
+
   scale_fill_viridis_d(option = "D") +
   labs(
     x    = "Timepoint",
@@ -76,24 +91,26 @@ fig_shoot_biomass <- ggplot(
   ) +
   theme_gray(base_size = 13) +
   theme(
-    strip.text     = element_text(face = "bold"),
-    axis.title     = element_text(face = "bold"),
+    strip.text      = element_text(face = "bold"),
+    axis.title      = element_text(face = "bold"),
     legend.position = "none"
   )
 
-fig_shoot_biomass
-
 ggsave(
-  "./figures/figS1C_shoot_biomass.svg",
+  "./figures/FigS1C_ShootBiomass.svg",
   fig_shoot_biomass,
   width  = 3,
   height = 3,
-  dpi    = 300
+  device = "svg"
 )
 
-# -----------------------------------------------------------------------------
-# Statistical analysis — mixed-effects model with assumption testing
-# -----------------------------------------------------------------------------
+cat("Saved: ./figures/FigS1C_ShootBiomass.svg\n")
+
+###############################################################################
+# SECTION 3: STATISTICAL ANALYSIS
+#  Two-way mixed-effects ANOVA. Plot as random intercept.
+#  Log-transformation selected by assumption testing.
+###############################################################################
 
 shoot_bio_l4$Abvgnd_Biomass_wt_g_log <- log(shoot_bio_l4$Abvgnd_Biomass_wt_g)
 
@@ -103,17 +120,16 @@ m_log  <- lmer(Abvgnd_Biomass_wt_g_log ~ Treatment * Harvest + (1 | Plot), data 
 # Normality of residuals
 shap_orig <- shapiro.test(residuals(m_orig))
 shap_log  <- shapiro.test(residuals(m_log))
-cat("Shapiro-Wilk — original: p =", round(shap_orig$p.value, 4),
+cat("Shapiro-Wilk - original: p =", round(shap_orig$p.value, 4),
     "| log: p =",                    round(shap_log$p.value,  4), "\n")
 
 # Homogeneity of variance
 lev_orig <- leveneTest(Abvgnd_Biomass_wt_g     ~ Treatment * Harvest, data = shoot_bio_l4)
 lev_log  <- leveneTest(Abvgnd_Biomass_wt_g_log ~ Treatment * Harvest, data = shoot_bio_l4)
-cat("Levene's test — original: p =", round(lev_orig[["Pr(>F)"]][1], 4),
-    "| log: p =",                     round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
+cat("Levene's - original: p =", round(lev_orig[["Pr(>F)"]][1], 4),
+    "| log: p =",                round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
 
-# Select scale: prefer log if it improves normality; fall back to log as default
-# when neither passes, since log is more conservative for skewed biomass data
+# Select scale using automated criterion
 if (shap_log$p.value > shap_orig$p.value && shap_log$p.value > 0.05) {
   use_log <- TRUE
   cat("-> Using LOG-TRANSFORMED data (better normality)\n\n")
@@ -130,19 +146,18 @@ if (shap_log$p.value > shap_orig$p.value && shap_log$p.value > 0.05) {
 
 final_model <- if (use_log) m_log else m_orig
 
-# ANOVA table (Type III)
-anova_tbl      <- anova(final_model, type = 3)
-interaction_p  <- anova_tbl["Treatment:Harvest", "Pr(>F)"]
+# ANOVA table
+anova_tbl     <- anova(final_model, type = 3)
+interaction_p <- anova_tbl["Treatment:Harvest", "Pr(>F)"]
 print(anova_tbl)
 
-# -----------------------------------------------------------------------------
-# Post-hoc comparisons
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 4: POST-HOC COMPARISONS
+###############################################################################
 
 if (!is.na(interaction_p) && interaction_p < 0.05) {
-  cat("\nSignificant interaction — comparing treatments within each harvest:\n\n")
+  cat("\nSignificant interaction - comparing treatments within each harvest:\n\n")
   emm <- emmeans(final_model, ~ Treatment | Harvest)
-  
   if (use_log) {
     cat("Pairwise contrasts (log scale):\n")
     print(pairs(emm, adjust = "bonferroni"))
@@ -156,18 +171,18 @@ if (!is.na(interaction_p) && interaction_p < 0.05) {
     print(emmeans(final_model, ~ Treatment * Harvest))
   }
 } else {
-  cat("\nNo significant interaction — testing main effects:\n\n")
+  cat("\nNo significant interaction - testing main effects:\n\n")
   cat("Treatment effect:\n")
   print(pairs(emmeans(final_model, ~ Treatment), adjust = "bonferroni"))
   cat("\nHarvest effect:\n")
   print(pairs(emmeans(final_model, ~ Harvest), adjust = "bonferroni"))
 }
 
-# -----------------------------------------------------------------------------
-# Descriptive statistics (original scale)
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 5: DESCRIPTIVE STATISTICS
+###############################################################################
 
-cat("\n--- Descriptive statistics (original scale) ---\n")
+cat("\n=== Descriptive statistics (original scale) ===\n")
 shoot_bio_l4 %>%
   group_by(Treatment, Harvest) %>%
   summarise(
