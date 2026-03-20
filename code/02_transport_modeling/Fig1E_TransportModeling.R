@@ -4,7 +4,7 @@
 #  Calculates and plots the ratio of three solute transport mechanisms under
 #  Reduced vs. Average precipitation for two periods:
 #    - Full Season:     November 2019 - April 2020
-#    - Labeling Period: March 3 - April 13, 2020
+#    - Labeling and sampling period: March 3 - April 13, 2020
 #
 #  Transport mechanisms modeled following Hillel et al. (1975):
 #    1. Molecular diffusion       — D0 * (theta^(10/3)) / porosity^2
