@@ -1,33 +1,33 @@
 ###############################################################################
-#  SUPPLEMENTARY FIGURE S6 + SUPPLEMENTARY TABLE S12:
+#  SUPPLEMENTARY FIGURE S5 + SUPPLEMENTARY TABLE S11:
 #  Full Community Network Analysis and Visualization
 #  -------------------------------------------------------------------------
 #  Reads saved SpiecEasi and phyloseq objects for full community networks,
 #  builds igraph networks, computes node roles and topology statistics,
-#  and produces network plots for all four treatment × timepoint combinations.
+#  and produces network plots for all four treatment x timepoint combinations.
 #
 #  All four panels (T0H, T0F, T1H, T1F) use step3_plot_standard()
 #  (clean network, no keystone labels).
 #
-#  Supplementary Table S12 source:
+#  Supplementary Table S11 source:
 #    step4_save_summary_stats() writes summary_stats_{label}.txt for each
 #    treatment. Numbers are manually transferred to the manuscript table.
 #
-#  Differences from EAF activity-weighted networks (Fig 4):
+#  Differences from EAF activity-weighted networks (Fig. 4):
 #    - Input: prevalence-filtered full community (no EAF weighting)
 #    - nlambda = 100 during construction (vs 50 for EAF networks)
-#    - Cross_Connector threshold: degree >= 5 (consistent with Fig 4)
-#    - No step5 keystone plot for any treatment
+#    - Cross_Connector threshold: degree >= 5 (consistent with Fig. 4)
+#    - No keystone label plot for any treatment
 #
 #  Run as a template: set `label` at the bottom and re-run for each treatment.
 #
 #  Inputs:  ./data/networks/full_community/ps_{label}
 #           ./data/networks/full_community/network_{label}.rds
 #  Outputs: ./results/networks/full_community/{label}/
-#             Network_{label}_Clean.svg          (Fig S6)
+#             Network_{label}_Clean.svg          (Fig. S5)
 #             keystones_detailed_{label}.csv
 #             edge_list_{label}.csv
-#             summary_stats_{label}.txt          (Table S12 source)
+#             summary_stats_{label}.txt          (Table S11 source)
 #             degree_dist_{label}.pdf/.svg       (diagnostic only)
 #             power_law_stats_{label}.txt        (diagnostic only)
 #
@@ -47,15 +47,15 @@ library(igraph)
 #  have more nodes and a smaller increment avoids overly large high-degree nodes.
 ###############################################################################
 
-col_bac <- "#377EB8"  # Blue — bacterial (16S) nodes
+col_bac <- "#377EB8"  # Blue  — bacterial (16S) nodes
 col_fun <- "#4DAF4A"  # Green — fungal (ITS) nodes
 
 col_pos   <- "gray30"   # Positive edge color
 col_neg   <- "#D55E00"  # Negative edge color
 
-width_int <- 3.0   # Inter-kingdom edges (thick)
-width_neg <- 1.0   # Intra-kingdom negative edges
-width_std <- 0.4   # Intra-kingdom positive edges (thin)
+width_int <- 3.0   # Inter-domain edges (thick)
+width_neg <- 1.0   # Intra-domain negative edges
+width_std <- 0.4   # Intra-domain positive edges (thin)
 
 base_size <- 1     # Node size base
 size_inc  <- 0.5   # Node size increment per degree unit
@@ -63,8 +63,7 @@ size_inc  <- 0.5   # Node size increment per degree unit
 ###############################################################################
 # SECTION 2: STEP 1 — BUILD NETWORK
 #  Identical logic to EAF network step1_build_network() with one difference:
-#  Cross_Connector threshold is degree >= 5 (conservative, consistent with
-#  EAF networks).
+#  Cross_Connector threshold is degree >= 5 (consistent with Fig. 4).
 ###############################################################################
 
 step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
@@ -84,7 +83,7 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
   V(g)$type <- ifelse(grepl("^16S_", V(g)$name), "16S", "ITS")
   E(g)$sign <- ifelse(E(g)$weight > 0, "Positive", "Negative")
 
-  # Node metrics as plain numeric vectors before assigning to igraph
+  # Node metrics
   node_degrees     <- as.numeric(igraph::degree(g))
   node_betweenness <- as.numeric(igraph::betweenness(g, weights = NA,
                                                      normalized = TRUE))
@@ -126,7 +125,7 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
     TRUE                                      ~ "Peripheral"
   )
 
-  # Cross-Kingdom Connector: degree >= 5 (consistent with EAF networks)
+  # Cross-Domain Connector: degree >= 5 and > 50% inter-domain connections
   keystone_merged$Cross_Connector <- ifelse(
     keystone_merged$Pct_Inter_Kingdom > 50 & keystone_merged$Degree >= 5,
     "Yes", "No"
@@ -138,10 +137,10 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
 
   if (length(overlap_asvs) > 0) {
     message(net_label, ": ", length(overlap_asvs),
-            " taxa qualify as both Broker-Hub and Cross-Kingdom Connector.")
+            " taxa qualify as both Broker-Hub and Cross-Domain Connector.")
     message("  Classified as Broker-Hub; flagged in Dual_Role column.")
   } else {
-    message(net_label, ": No overlap between Broker-Hubs and Cross-Kingdom Connectors.")
+    message(net_label, ": No overlap between Broker-Hubs and Cross-Domain Connectors.")
   }
 
   keystone_merged$Dual_Role <- ifelse(
@@ -155,10 +154,10 @@ step1_build_network <- function(se_object, ps_object, out_dir, net_label) {
   cat("   -> Saved keystones_detailed_", net_label, ".csv\n", sep = "")
 
   message(net_label, " role counts:")
-  message("  Broker-Hubs:                         ", sum(keystone_merged$Role == "Broker-Hub"))
-  message("  Brokers:                             ", sum(keystone_merged$Role == "Broker"))
-  message("  Hubs:                                ", sum(keystone_merged$Role == "Hub"))
-  message("  Cross-Kingdom Connectors (deg >= 5): ", sum(keystone_merged$Cross_Connector == "Yes"))
+  message("  Broker-Hubs:                          ", sum(keystone_merged$Role == "Broker-Hub"))
+  message("  Brokers:                              ", sum(keystone_merged$Role == "Broker"))
+  message("  Hubs:                                 ", sum(keystone_merged$Role == "Hub"))
+  message("  Cross-Domain Connectors (deg >= 5):   ", sum(keystone_merged$Cross_Connector == "Yes"))
 
   el      <- as_edgelist(g)
   v_types <- setNames(V(g)$type, V(g)$name)
@@ -226,11 +225,11 @@ step2_analyze_topology <- function(g, out_dir, net_label) {
 }
 
 ###############################################################################
-# SECTION 4: STEP 3 — STANDARD NETWORK PLOT (Fig S6: all four treatments)
+# SECTION 4: STEP 3 — STANDARD NETWORK PLOT (Fig. S5: all four treatments)
 ###############################################################################
 
 step3_plot_standard <- function(g, out_dir, net_label) {
-  cat("--- STEP 3: Standard network plot for", net_label, "---\n")
+  cat("--- STEP 3: Standard network plot for", net_label, "(Fig. S5) ---\n")
 
   V(g)$size        <- base_size + (as.numeric(igraph::degree(g)) * size_inc)
   V(g)$color       <- ifelse(V(g)$type == "ITS", col_fun, col_bac)
@@ -257,11 +256,11 @@ step3_plot_standard <- function(g, out_dir, net_label) {
 }
 
 ###############################################################################
-# SECTION 5: STEP 4 — SUMMARY STATISTICS (Table S12 source)
+# SECTION 5: STEP 4 — SUMMARY STATISTICS (Table S11 source)
 ###############################################################################
 
 step4_save_summary_stats <- function(g, out_dir, net_label) {
-  cat("--- STEP 4: Summary statistics for", net_label, "---\n")
+  cat("--- STEP 4: Summary statistics for", net_label, "(Table S11 source) ---\n")
 
   num_nodes   <- vcount(g)
   num_edges   <- ecount(g)
@@ -330,6 +329,7 @@ step4_save_summary_stats <- function(g, out_dir, net_label) {
 ###############################################################################
 # SECTION 6: EXECUTE — TEMPLATE
 #  Set label, then run all steps. All four treatments use step3_plot_standard.
+#  Re-run this block for each of: T0H, T1H, T0F, T1F
 ###############################################################################
 
 # --- SET THIS VARIABLE ---
