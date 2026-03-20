@@ -1,28 +1,31 @@
 ###############################################################################
-#  SUPPLEMENTARY DATA 1: ¹³C-Enriched ASV Categories and EAF Values
+#  SUPPLEMENTARY DATA 1: 13C-Enriched ASV Categories and EAF Values
 #  -------------------------------------------------------------------------
-#  Builds a comprehensive ASV-level table of all ¹³C-enriched taxa identified
+#  Builds a comprehensive ASV-level table of all 13C-enriched taxa identified
 #  by qSIP across precipitation treatments and sampling timepoints.
 #
-#  One row per ASV per treatment. ¹³C incorporators defined as mean
+#  One row per ASV per treatment. 13C incorporators defined as mean
 #  resampled EAF > 0, consistent with the manuscript definition (Methods,
-#  Fig 2A caption).
+#  Fig 2A/B caption).
 #
-#  Category definitions:
-#    Both timepoints — enriched at T0 and T1 within the treatment
-#    T0-exclusive   — enriched at T0 only
-#    T1-exclusive   — enriched at T1 only
+#  Category definitions (consistent with Fig. 2A/B terminology):
+#    Persistent      — enriched at both T0 and T1 within the treatment
+#    Exclusive Early — enriched at T0 only
+#    Exclusive Late  — enriched at T1 only
 #
 #  Columns:
 #    feature_id              — ASV identifier
 #    Treatment               — Reduced or Average precipitation
-#    Kingdom                 — Bacteria or Fungi
-#    Phylum–Genus            — taxonomy from EAF CSV
+#    Domain                  — Bacteria or Fungi
+#    Phylum-Genus            — taxonomy from EAF CSV
 #    T0_enriched, T1_enriched — logical flags for enrichment at each timepoint
 #    Category                — temporal enrichment category (see above)
-#    mean_EAF_T0/T1          — mean resampled EAF at each timepoint
+#    mean_EAF_T0/T1          — mean resampled EAF at each timepoint (NA if not
+#                              enriched at that timepoint in this treatment)
 #    lower_EAF_T0/T1         — lower 90% CI bound (included for reader use;
-#                              not the criterion used to define incorporators)
+#                              not the criterion used to define incorporators;
+#                              see Methods and Tables S3-S4 for comparison with
+#                              lower CI > 0 criterion)
 #    upper_EAF_T0/T1         — upper 90% CI bound
 #
 #  Inputs:
@@ -46,16 +49,16 @@ eaf_its <- read.csv("./qSIP/eaf_allASV_ITS.csv", row.names = 1)
 
 ###############################################################################
 # SECTION 2: CATEGORIZATION FUNCTION
-#  Builds the ASV category table for one kingdom.
+#  Builds the ASV category table for one Domain.
 #
 #  Parameters:
 #    eaf_df        — EAF data frame (bacteria or fungi)
-#    kingdom_label — "Bacteria" or "Fungi"
+#    Domain        — "Bacteria" or "Fungi"
 ###############################################################################
 
-categorize_asvs <- function(eaf_df, kingdom_label) {
+categorize_asvs <- function(eaf_df, domain_label) {
 
-  # Define enriched ASV sets per treatment × timepoint
+  # Define enriched ASV sets per treatment x timepoint
   # Criterion: mean resampled EAF > 0 (consistent with manuscript definition)
   pos <- eaf_df %>% filter(mean_resampled_EAF > 0)
 
@@ -68,6 +71,10 @@ categorize_asvs <- function(eaf_df, kingdom_label) {
 
   # Build one row per ASV per treatment, retaining only ASVs enriched in
   # that treatment at at least one timepoint
+  # Category labels match Fig. 2A/B terminology:
+  #   Persistent      = enriched at both timepoints
+  #   Exclusive Early = enriched at T0 (March 12) only
+  #   Exclusive Late  = enriched at T1 (April 13) only
   results <- bind_rows(
 
     data.frame(feature_id = all_asvs) %>%
@@ -78,9 +85,9 @@ categorize_asvs <- function(eaf_df, kingdom_label) {
       ) %>%
       filter(T0_enriched | T1_enriched) %>%
       mutate(Category = case_when(
-        T0_enriched & T1_enriched  ~ "Both timepoints",
-        T0_enriched & !T1_enriched ~ "T0-exclusive",
-        !T0_enriched & T1_enriched ~ "T1-exclusive"
+        T0_enriched & T1_enriched  ~ "Persistent",
+        T0_enriched & !T1_enriched ~ "Exclusive Early",
+        !T0_enriched & T1_enriched ~ "Exclusive Late"
       )),
 
     data.frame(feature_id = all_asvs) %>%
@@ -91,13 +98,13 @@ categorize_asvs <- function(eaf_df, kingdom_label) {
       ) %>%
       filter(T0_enriched | T1_enriched) %>%
       mutate(Category = case_when(
-        T0_enriched & T1_enriched  ~ "Both timepoints",
-        T0_enriched & !T1_enriched ~ "T0-exclusive",
-        !T0_enriched & T1_enriched ~ "T1-exclusive"
+        T0_enriched & T1_enriched  ~ "Persistent",
+        T0_enriched & !T1_enriched ~ "Exclusive Early",
+        !T0_enriched & T1_enriched ~ "Exclusive Late"
       ))
   )
 
-  # --- Extract EAF summary stats (mean + 90% CI) per treatment × timepoint ---
+  # --- Extract EAF summary stats (mean + 90% CI) per treatment x timepoint ---
   # CI bounds are included for reader use and are not the enrichment criterion
   extract_eaf <- function(water_val, harvest_val, treatment_label,
                           mean_col, lower_col, upper_col) {
@@ -141,9 +148,9 @@ categorize_asvs <- function(eaf_df, kingdom_label) {
 
   results %>%
     left_join(tax, by = "feature_id") %>%
-    mutate(Kingdom = kingdom_label) %>%
+    mutate(Domain = domain_label) %>%
     select(
-      feature_id, Treatment, Kingdom,
+      feature_id, Treatment, Domain,
       Phylum, Class, Order, Family, Genus,
       T0_enriched, T1_enriched, Category,
       mean_EAF_T0, lower_EAF_T0, upper_EAF_T0,
@@ -166,9 +173,9 @@ write.csv(supp_data1, "./SupplementaryData1_ASV_Categories.csv",
 cat("Saved: ./SupplementaryData1_ASV_Categories.csv\n")
 
 # --- Verification against Table S5 ---
-cat("\nVerification against Table S5 (ASV counts by Treatment × Kingdom × Category):\n")
+cat("\nVerification against Table S5 (ASV counts by Treatment x Domain x Category):\n")
 supp_data1 %>%
-  group_by(Treatment, Kingdom, Category) %>%
+  group_by(Treatment, Domain, Category) %>%
   summarise(n = n(), .groups = "drop") %>%
-  arrange(Treatment, Kingdom, Category) %>%
+  arrange(Treatment, Domain, Category) %>%
   print()
