@@ -8,9 +8,10 @@
 #  Statistical analyses performed on 13C-labeled samples only
 #  (Average: n = 5, Reduced: n = 6).
 #
-#  Statistical analysis: see FigS1A_Stats_ShootAtom13C.R
-#  (two-way mixed-effects ANOVA; P_water = 0.070, P_time < 0.001,
-#  P_water x time = 0.564)
+#  Key results:
+#    Treatment (Water):    F1,9 = 4.21, p = 0.070
+#    Harvest (Time):       p < 0.001
+#    Treatment x Harvest:  p = 0.564
 #
 #  Input:  ./data/irms/abvgnd_irms.txt
 #  Output: ./figures/FigS1A_ShootAtom13C.svg
@@ -21,6 +22,9 @@
 ###############################################################################
 
 library(tidyverse)
+library(lmerTest)
+library(emmeans)
+library(car)
 
 ###############################################################################
 # SECTION 1: LOAD AND PREPARE DATA
@@ -73,7 +77,6 @@ shoot_combined <- bind_rows(shoot_13c, shoot_12c) %>%
 ###############################################################################
 # SECTION 2: FIGURE S1A
 #  P-values from two-way mixed-effects ANOVA on 13C-labeled samples only.
-#  See FigS1A_Stats_ShootAtom13C.R for full statistical output.
 ###############################################################################
 
 fig_shoot_13c <- ggplot(
@@ -92,7 +95,7 @@ fig_shoot_13c <- ggplot(
     alpha    = 0.5
   ) +
 
-  # P-value annotations (from lmerTest ANOVA; see FigS1A_Stats_ShootAtom13C.R)
+  # P-value annotations (from lmerTest ANOVA on 13C samples only)
   annotate("text", x = 0.6, y = 12.5,
            label = "P[water] == 0.070", parse = TRUE,
            size = 3.5, fontface = "bold", hjust = 0) +
@@ -128,3 +131,90 @@ ggsave(
 )
 
 cat("Saved: ./figures/FigS1A_ShootAtom13C.svg\n")
+
+###############################################################################
+# SECTION 3: STATISTICAL ANALYSIS
+#  Two-way mixed-effects ANOVA on 13C-labeled samples only.
+#  Plot as random intercept; log-transformation selected by assumption testing.
+###############################################################################
+
+shoot_13c$atm_pct_13C_log <- log(shoot_13c$atm_pct_13C)
+
+m_orig <- lmer(atm_pct_13C     ~ Treatment * Harvest + (1 | Plot), data = shoot_13c)
+m_log  <- lmer(atm_pct_13C_log ~ Treatment * Harvest + (1 | Plot), data = shoot_13c)
+
+# Normality of residuals
+shap_orig <- shapiro.test(residuals(m_orig))
+shap_log  <- shapiro.test(residuals(m_log))
+cat("Shapiro-Wilk - original: p =", round(shap_orig$p.value, 4),
+    "| log: p =",                    round(shap_log$p.value,  4), "\n")
+
+# Homogeneity of variance
+lev_orig <- leveneTest(atm_pct_13C     ~ Treatment * Harvest, data = shoot_13c)
+lev_log  <- leveneTest(atm_pct_13C_log ~ Treatment * Harvest, data = shoot_13c)
+cat("Levene's - original: p =", round(lev_orig[["Pr(>F)"]][1], 4),
+    "| log: p =",                round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
+
+# Select scale using automated criterion
+if (shap_log$p.value > shap_orig$p.value && shap_log$p.value > 0.05) {
+  use_log <- TRUE
+  cat("-> Using LOG-TRANSFORMED data (better normality)\n\n")
+} else if (shap_orig$p.value > 0.05) {
+  use_log <- FALSE
+  cat("-> Using ORIGINAL data (assumptions adequate)\n\n")
+} else if (lev_log[["Pr(>F)"]][1] > lev_orig[["Pr(>F)"]][1]) {
+  use_log <- TRUE
+  cat("-> Using LOG-TRANSFORMED data (better variance homogeneity)\n\n")
+} else {
+  use_log <- TRUE
+  cat("-> Using LOG-TRANSFORMED data (default for isotope data with poor normality)\n\n")
+}
+
+final_model <- if (use_log) m_log else m_orig
+
+# ANOVA table
+anova_tbl     <- anova(final_model, type = 3)
+interaction_p <- anova_tbl["Treatment:Harvest", "Pr(>F)"]
+print(anova_tbl)
+
+###############################################################################
+# SECTION 4: POST-HOC COMPARISONS
+###############################################################################
+
+if (!is.na(interaction_p) && interaction_p < 0.05) {
+  cat("\nSignificant interaction - comparing treatments within each harvest:\n\n")
+  emm <- emmeans(final_model, ~ Treatment | Harvest)
+  if (use_log) {
+    cat("Pairwise contrasts (log scale):\n")
+    print(pairs(emm, adjust = "bonferroni"))
+    cat("\nBack-transformed ratios (original scale):\n")
+    print(pairs(emm, type = "response", adjust = "bonferroni"))
+    cat("\nEstimated means (back-transformed):\n")
+    print(emmeans(final_model, ~ Treatment * Harvest, type = "response"))
+  } else {
+    print(pairs(emm, adjust = "bonferroni"))
+    cat("\nEstimated means:\n")
+    print(emmeans(final_model, ~ Treatment * Harvest))
+  }
+} else {
+  cat("\nNo significant interaction - testing main effects:\n\n")
+  cat("Treatment effect:\n")
+  print(pairs(emmeans(final_model, ~ Treatment), adjust = "bonferroni"))
+  cat("\nHarvest effect:\n")
+  print(pairs(emmeans(final_model, ~ Harvest), adjust = "bonferroni"))
+}
+
+###############################################################################
+# SECTION 5: DESCRIPTIVE STATISTICS
+###############################################################################
+
+cat("\n=== Descriptive statistics (original scale) ===\n")
+shoot_13c %>%
+  group_by(Treatment, Harvest) %>%
+  summarise(
+    n    = n(),
+    mean = round(mean(atm_pct_13C, na.rm = TRUE), 4),
+    sd   = round(sd(atm_pct_13C,   na.rm = TRUE), 4),
+    .groups = "drop"
+  ) %>%
+  print()
