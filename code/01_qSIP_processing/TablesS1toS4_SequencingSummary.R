@@ -2,34 +2,40 @@
 #  SUPPLEMENTARY TABLES S1 -- S4: Sequencing Summary Statistics
 #  -------------------------------------------------------------------------
 #  Generates read and ASV count summaries from phyloseq objects for:
-#    S1: 16S unfractionated DNA reads and ASVs by treatment × timepoint
-#    S2: ITS unfractionated DNA reads and ASVs by treatment × timepoint
+#    S1: 16S unfractionated DNA reads and ASVs by treatment x timepoint
+#    S2: ITS unfractionated DNA reads and ASVs by treatment x timepoint
 #    S3: 16S SIP-fractionated DNA reads, ASVs, SIP ASVs, and enriched ASVs
 #    S4: ITS SIP-fractionated DNA reads, ASVs, SIP ASVs, and enriched ASVs
 #
 #  Column definitions:
-#    n             — number of biological replicates (unique plots) per group
-#    Total reads   — sum of all reads across samples in the group
-#    ASVs          — unique ASVs detected (abundance > 0) across the group
-#    Fractions     — total density fractions sequenced (S3/S4 only)
-#    SIP ASVs      — ASVs passing qSIP detection criteria (all rows in EAF CSV)
-#    Enriched ASVs — SIP ASVs with lower 90% CI > 0 (i.e. mean EAF > 0 and
-#                    lower > 0; these are the ¹³C incorporators reported in
-#                    the manuscript)
+#    n                — number of biological replicates (unique plots) per group
+#    Total reads      — sum of all reads across samples in the group
+#    ASVs             — unique ASVs detected (abundance > 0) across the group
+#    Fractions        — total density fractions sequenced (S3/S4 only)
+#    SIP ASVs         — all ASVs passing qSIP replicate/fraction filter
+#                       (all rows in EAF CSV regardless of EAF value)
+#    Enriched_meanEAF — SIP ASVs with mean resampled EAF > 0 (manuscript
+#                       criterion used in all downstream analyses)
+#    Enriched_lowerCI — SIP ASVs with lower 90% CI > 0 (shown for reference)
+#
+#  Unfractionated vs fractionated samples distinguished by AverageDensity:
+#    Unfractionated: AverageDensity == "NA" (string, as stored in phyloseq)
+#    Fractionated:   AverageDensity is a numeric density value
 #
 #  Inputs:
-#    ./16S/ps.cki.L4.16S.051325   — 16S phyloseq object (fractionated + unfrac)
-#    ./ITS/ps.cki.L4.ITS.051325   — ITS phyloseq object (fractionated + unfrac)
-#    ./qSIP/eaf_allASV_16S.csv    — qSIP EAF output for bacteria
-#    ./qSIP/eaf_allASV_ITS.csv    — qSIP EAF output for fungi
+#    ./data/ps.cki.L4.16S.051325      — 16S phyloseq object
+#    ./data/ps.cki.L4.ITS.051325      — ITS phyloseq object
+#    ./data/qSIP/eaf_allASV_16S.csv   — qSIP EAF output for bacteria
+#    ./data/qSIP/eaf_allASV_ITS.csv   — qSIP EAF output for fungi
 #
-#  Outputs (printed to console and written to CSV):
+#  Outputs:
 #    ./tables/TableS1_16S_unfrac.csv
 #    ./tables/TableS2_ITS_unfrac.csv
 #    ./tables/TableS3_16S_frac.csv
 #    ./tables/TableS4_ITS_frac.csv
 #
-#  DATA FILES: Download from Zenodo [DOI] and place in the directories above.
+#  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
+#  repo root, or update the file paths below to match your local structure.
 #  See README.md for full instructions.
 ###############################################################################
 
@@ -59,7 +65,7 @@ ps_to_long <- function(ps) {
   left_join(otu_long, sample_meta, by = "SampleID")
 }
 
-# Summarise reads and ASVs by treatment × timepoint from a long OTU table.
+# Summarise reads and ASVs by treatment x timepoint from a long OTU table.
 summarise_reads_asvs <- function(otu_long) {
   otu_long %>%
     group_by(Water, Harvest) %>%
@@ -76,7 +82,7 @@ summarise_reads_asvs <- function(otu_long) {
 ###############################################################################
 
 # 16S: remove chloroplasts and mitochondria
-ps_16s <- readRDS("./16S/ps.cki.L4.16S.051325") %>%
+ps_16s <- readRDS("./data/ps.cki.L4.16S.051325") %>%
   subset_taxa(
     Domain == "Bacteria" &
     Family != "Mitochondria" &
@@ -85,22 +91,20 @@ ps_16s <- readRDS("./16S/ps.cki.L4.16S.051325") %>%
 cat("16S taxa after filtering:", ntaxa(ps_16s), "\n")
 
 # ITS: no additional taxonomic filtering needed
-ps_its <- readRDS("./ITS/ps.cki.L4.ITS.051325")
+ps_its <- readRDS("./data/ps.cki.L4.ITS.051325")
 cat("ITS taxa:", ntaxa(ps_its), "\n")
 
 ###############################################################################
 # SECTION 3: SEPARATE UNFRACTIONATED AND FRACTIONATED SAMPLES
-#  Unfractionated samples: Description matches "RH" followed by digits only
-#  Fractionated samples:   AverageDensity is numeric (not NA)
+#  AverageDensity == "NA" (stored as string) identifies unfractionated samples.
+#  This is consistent with the filtering used in all other analysis scripts.
 ###############################################################################
 
-unfrac_16s <- subset_samples(ps_16s, grepl("^RH[0-9]+$", sample_data(ps_16s)$Description))
-frac_16s   <- subset_samples(ps_16s, !is.na(suppressWarnings(
-               as.numeric(sample_data(ps_16s)$AverageDensity))))
+unfrac_16s <- subset_samples(ps_16s, AverageDensity == "NA")
+frac_16s   <- subset_samples(ps_16s, AverageDensity != "NA")
 
-unfrac_its <- subset_samples(ps_its, grepl("^RH[0-9]+$", sample_data(ps_its)$Description))
-frac_its   <- subset_samples(ps_its, !is.na(suppressWarnings(
-               as.numeric(sample_data(ps_its)$AverageDensity))))
+unfrac_its <- subset_samples(ps_its, AverageDensity == "NA")
+frac_its   <- subset_samples(ps_its, AverageDensity != "NA")
 
 cat("16S unfractionated samples:", nsamples(unfrac_16s),
     "| fractionated:", nsamples(frac_16s), "\n")
@@ -123,20 +127,18 @@ write.csv(table_s2, "./tables/TableS2_ITS_unfrac.csv", row.names = FALSE)
 ###############################################################################
 # SECTION 5: TABLES S3 AND S4 — SIP-FRACTIONATED DNA
 #  Three additional columns beyond reads/ASVs:
-#    Fractions:     total density fractions sequenced per group, derived from
-#                   the number of fractionated samples (each biological replicate
-#                   contributes multiple fractions captured in the phyloseq object)
-#    SIP_ASVs:      all ASVs in the EAF CSV (passed qSIP detection criteria:
-#                   present in >= 4 replicates and >= 3 fractions per replicate)
-#    Enriched_ASVs: SIP ASVs with lower 90% CI > 0 (the ¹³C incorporators)
+#    Fractions:     total density fractions sequenced per group
+#    SIP_ASVs:         all ASVs passing qSIP replicate/fraction filtering
+#                      (all rows in EAF CSV, regardless of EAF value)
+#    Enriched_meanEAF: SIP ASVs with mean resampled EAF > 0 (manuscript criterion)
+#    Enriched_lowerCI: SIP ASVs with lower 90% CI > 0 (shown for reference only)
 ###############################################################################
 
-# Load qSIP EAF outputs
-eaf_16s <- read.csv("./qSIP/eaf_allASV_16S.csv", row.names = 1)
-eaf_its <- read.csv("./qSIP/eaf_allASV_ITS.csv", row.names = 1)
+# Load qSIP EAF outputs (written by qSIP_Analysis_16S.R / qSIP_Analysis_ITS.R)
+eaf_16s <- read.csv("./data/qSIP/eaf_allASV_16S.csv")
+eaf_its <- read.csv("./data/qSIP/eaf_allASV_ITS.csv")
 
-# Count fractions per group: number of fractionated samples per Water × Harvest
-# (each row in sample_data of frac_ps is one fraction from one replicate)
+# Count fractions per group: number of fractionated samples per Water x Harvest
 count_fractions <- function(frac_ps) {
   data.frame(sample_data(frac_ps)) %>%
     rownames_to_column("SampleID") %>%
@@ -144,13 +146,17 @@ count_fractions <- function(frac_ps) {
     summarise(Fractions = n(), .groups = "drop")
 }
 
-# Count SIP ASVs and enriched ASVs from EAF output per Water × Harvest
+# Count SIP ASVs and enriched ASVs from EAF output per Water x Harvest
+#   SIP_ASVs:           all ASVs that passed qSIP replicate/fraction filtering
+#   Enriched_meanEAF:   SIP ASVs with mean resampled EAF > 0 (manuscript criterion)
+#   Enriched_lowerCI:   SIP ASVs with lower 90% CI > 0 (shown for reference only)
 count_qsip_asvs <- function(eaf_df) {
   eaf_df %>%
     group_by(Water, Harvest) %>%
     summarise(
-      SIP_ASVs      = n_distinct(feature_id),                        # all detected
-      Enriched_ASVs = n_distinct(feature_id[lower > 0]),             # ¹³C incorporators
+      SIP_ASVs         = n_distinct(feature_id),
+      Enriched_meanEAF = n_distinct(feature_id[mean_resampled_EAF > 0]),
+      Enriched_lowerCI = n_distinct(feature_id[lower > 0]),
       .groups = "drop"
     )
 }
@@ -164,7 +170,8 @@ build_frac_table <- function(frac_ps, eaf_df) {
   reads_asvs %>%
     left_join(fractions, by = c("Water", "Harvest")) %>%
     left_join(qsip_asvs, by = c("Water", "Harvest")) %>%
-    select(Water, Harvest, n, Fractions, Total_reads, ASVs, SIP_ASVs, Enriched_ASVs)
+    select(Water, Harvest, n, Fractions, Total_reads, ASVs,
+           SIP_ASVs, Enriched_meanEAF, Enriched_lowerCI)
 }
 
 table_s3 <- build_frac_table(frac_16s, eaf_16s)
