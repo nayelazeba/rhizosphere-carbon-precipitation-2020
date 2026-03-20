@@ -6,7 +6,7 @@
 #
 #  One row per ASV per treatment. 13C incorporators defined as mean
 #  resampled EAF > 0, consistent with the manuscript definition (Methods,
-#  Fig 2A/B caption).
+#  Fig. 2A/B caption).
 #
 #  Category definitions (consistent with Fig. 2A/B terminology):
 #    Persistent      — enriched at both T0 and T1 within the treatment
@@ -29,36 +29,37 @@
 #    upper_EAF_T0/T1         — upper 90% CI bound
 #
 #  Inputs:
-#    ./qSIP/eaf_allASV_16S.csv   — qSIP EAF output for bacteria
-#    ./qSIP/eaf_allASV_ITS.csv   — qSIP EAF output for fungi
-#
+#    ./data/qSIP/eaf_allASV_16S.csv
+#    ./data/qSIP/eaf_allASV_ITS.csv
 #  Output:
-#    ./SupplementaryData1_ASV_Categories.csv
+#    ./supplementary/SupplementaryData1_ASV_Categories.csv
 #
 #  DATA FILES: Download from Zenodo [DOI]. See README.md for full instructions.
 ###############################################################################
 
 library(tidyverse)
 
+dir.create("./supplementary", showWarnings = FALSE)
+
 ###############################################################################
 # SECTION 1: LOAD DATA
 ###############################################################################
 
-eaf_16s <- read.csv("./qSIP/eaf_allASV_16S.csv", row.names = 1)
-eaf_its <- read.csv("./qSIP/eaf_allASV_ITS.csv", row.names = 1)
+eaf_16s <- read.csv("./data/qSIP/eaf_allASV_16S.csv")
+eaf_its <- read.csv("./data/qSIP/eaf_allASV_ITS.csv")
 
 ###############################################################################
 # SECTION 2: CATEGORIZATION FUNCTION
 #  Builds the ASV category table for one Domain.
 #
 #  Parameters:
-#    eaf_df        — EAF data frame (bacteria or fungi)
-#    Domain        — "Bacteria" or "Fungi"
+#    eaf_df       — EAF data frame (bacteria or fungi)
+#    domain_label — "Bacteria" or "Fungi"
 ###############################################################################
 
 categorize_asvs <- function(eaf_df, domain_label) {
 
-  # Define enriched ASV sets per treatment x timepoint
+  # Enriched ASV sets per treatment x timepoint
   # Criterion: mean resampled EAF > 0 (consistent with manuscript definition)
   pos <- eaf_df %>% filter(mean_resampled_EAF > 0)
 
@@ -70,7 +71,7 @@ categorize_asvs <- function(eaf_df, domain_label) {
   all_asvs <- unique(c(enr_T0H, enr_T1H, enr_T0F, enr_T1F))
 
   # Build one row per ASV per treatment, retaining only ASVs enriched in
-  # that treatment at at least one timepoint
+  # that treatment at at least one timepoint.
   # Category labels match Fig. 2A/B terminology:
   #   Persistent      = enriched at both timepoints
   #   Exclusive Early = enriched at T0 (March 12) only
@@ -104,7 +105,7 @@ categorize_asvs <- function(eaf_df, domain_label) {
       ))
   )
 
-  # --- Extract EAF summary stats (mean + 90% CI) per treatment x timepoint ---
+  # Extract EAF summary stats (mean + 90% CI) per treatment x timepoint
   # CI bounds are included for reader use and are not the enrichment criterion
   extract_eaf <- function(water_val, harvest_val, treatment_label,
                           mean_col, lower_col, upper_col) {
@@ -128,19 +129,18 @@ categorize_asvs <- function(eaf_df, domain_label) {
   eaf_T1_average <- extract_eaf("Full", "T1", "Average",
                                 "mean_EAF_T1", "lower_EAF_T1", "upper_EAF_T1")
 
-  # Join T0 stats
+  # Join T0 and T1 EAF stats
   results <- results %>%
     left_join(
       bind_rows(eaf_T0_reduced, eaf_T0_average),
       by = c("feature_id", "Treatment")
     ) %>%
-    # Join T1 stats
     left_join(
       bind_rows(eaf_T1_reduced, eaf_T1_average),
       by = c("feature_id", "Treatment")
     )
 
-  # --- Taxonomy: take from whichever timepoint is available ---
+  # Taxonomy: take from whichever timepoint is available
   tax_cols <- c("feature_id", "Phylum", "Class", "Order", "Family", "Genus")
   tax <- eaf_df %>%
     select(any_of(tax_cols)) %>%
@@ -168,12 +168,14 @@ table_its <- categorize_asvs(eaf_its, "Fungi")
 
 supp_data1 <- bind_rows(table_16s, table_its)
 
-write.csv(supp_data1, "./SupplementaryData1_ASV_Categories.csv",
+write.csv(supp_data1,
+          "./supplementary/SupplementaryData1_ASV_Categories.csv",
           row.names = FALSE)
-cat("Saved: ./SupplementaryData1_ASV_Categories.csv\n")
+cat("Saved: ./supplementary/SupplementaryData1_ASV_Categories.csv\n")
+cat("Total rows:", nrow(supp_data1), "\n")
 
-# --- Verification against Table S5 ---
-cat("\nVerification against Table S5 (ASV counts by Treatment x Domain x Category):\n")
+# Verification against Table S5
+cat("\nVerification (ASV counts by Treatment x Domain x Category):\n")
 supp_data1 %>%
   group_by(Treatment, Domain, Category) %>%
   summarise(n = n(), .groups = "drop") %>%
