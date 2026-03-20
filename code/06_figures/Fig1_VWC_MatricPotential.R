@@ -1,22 +1,28 @@
 ###############################################################################
-#  FIGURE 1: Volumetric Water Content and Matric Potential
+#  FIGURE 1 PANELS A & B: Volumetric Water Content and Matric Potential
 #  -------------------------------------------------------------------------
-#  Panels A & B: Daily mean VWC (theta_v) and matric potential (|psi|, log
-#  scale) under Average and Reduced precipitation treatments across the 2020
-#  growing season (November 2019 - April 2020).
+#  Panel A: Daily mean volumetric water content (theta_v) under Average and
+#           Reduced precipitation treatments across the 2020 growing season
+#           (November 2019 - April 2020).
+#  Panel B: Daily mean matric potential (|psi|, log scale) under Average and
+#           Reduced precipitation treatments.
 #
 #  Sampling timepoints marked:
 #    T0 = March 12, 2020
 #    T1 = April 13, 2020
 #
+#  Statistical analysis: see Fig1_Stats_VWC_PSI.R
+#  (AR(1) linear mixed-effects models via nlme; P_water = 0.002 for both)
+#
 #  Input:  ./data/cki_vwc_derep.txt
-#  Output: ./figures/Fig1_VWC_MatricPotential.svg
+#  Output: ./figures/Fig1AB_VWC_MatricPotential.svg
 #
 #  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
 #  repo root, or update the file paths below to match your local structure.
 #  See README.md for full instructions.
 #
-#  Van Genuchten parameters fitted.
+#  Van Genuchten (1980) parameters fitted to pressure plate data from three
+#  representative plots (P1, P9, P13) by J. Yu.
 #  Mualem-van Genuchten model used for relative hydraulic conductivity (Kr)
 #  and matric potential (psi) calculations.
 ###############################################################################
@@ -66,12 +72,12 @@ vg_parms <- tribble(
 
 ###############################################################################
 # SECTION 3: FILTER UNREALISTIC VWC VALUES
-#  Remove values below the minimum measured on the retention curve (residual
-#  water content). These represent sensor artifacts or measurement errors.
-#  No upper bound applied — values at or above saturation are retained.
+#  Remove values above the maximum saturation point (theta_s = 0.459) as
+#  sensor artifacts. These represent 1.56% of total records.
+#  No lower bound applied.
 ###############################################################################
 
-upper_bound <- max(vg_parms$theta_s)  # This will be 0.459
+upper_bound <- max(vg_parms$theta_s)  # 0.459 cm3/cm3
 
 cki_vwc_filt <- cki_vwc_2020 %>%
   filter(VWC <= upper_bound)
@@ -94,7 +100,8 @@ daily_by_plot_vwc <- cki_vwc_filt %>%
 #  Equations:
 #    Se  = (theta - theta_r) / (theta_s - theta_r)   [effective saturation]
 #    Kr  = Se^0.5 * (1 - (1 - Se^(1/m))^m)^2         [Mualem-van Genuchten]
-#    psi = -(1/alpha) * (Se^(-1/m) - 1)^(1/n) / 10.2 [kPa, from cm H2O]
+#    psi = -(1/alpha) * (Se^(-1/m) - 1)^(1/n) / 10.2 [kPa, converted from
+#                                                       cm H2O via /10.2]
 ###############################################################################
 
 daily_by_plot_all_params <- daily_by_plot_vwc %>%
@@ -118,7 +125,7 @@ daily_by_plot_all_params <- daily_by_plot_vwc %>%
   )
 
 ###############################################################################
-# SECTION 6: TREATMENT-LEVEL DAILY SUMMARY (mean ± SE across plots)
+# SECTION 6: TREATMENT-LEVEL DAILY SUMMARY (mean +/- SE across plots)
 ###############################################################################
 
 daily_summary_full <- daily_by_plot_all_params %>%
@@ -143,7 +150,7 @@ daily_summary_full <- daily_by_plot_all_params %>%
   )
 
 ###############################################################################
-# SECTION 7: FIGURE 1 — TWO-PANEL PLOT
+# SECTION 7: FIGURE 1 PANELS A AND B
 ###############################################################################
 
 # Sampling timepoint labels
@@ -151,34 +158,39 @@ lab_t0 <- "★\nMar 12"
 lab_t1 <- "★\nApr 13"
 
 # Background shading colors
-# Blue = pre-labeling rain event period (Mar 3-11)
-# Gray = labeling period (Mar 12 - Apr 13, T0 to T1)
-shade_pre  <- "#A6CEE3"
-shade_lab  <- "#D9D9D9"
+shade_pre <- "#A6CEE3"  # Blue  = labeling period (March 3-11)
+shade_lab <- "#D9D9D9"  # Gray  = post-labeling period (March 11 - April 13)
 
 # --- Panel A: Volumetric Water Content ---
 p_vwc <- ggplot(daily_summary_full,
                 aes(x = Date, y = VWC_mean, color = Water, fill = Water)) +
 
-  # Background shading: pre-labeling and labeling periods
+  # Background shading
   annotate("rect", xmin = as.Date("2020-03-03"), xmax = as.Date("2020-03-11"),
            ymin = -Inf, ymax = Inf, alpha = 0.6, fill = shade_pre) +
   annotate("rect", xmin = as.Date("2020-03-11"), xmax = as.Date("2020-04-14"),
            ymin = -Inf, ymax = Inf, alpha = 0.6, fill = shade_lab) +
 
-  # Mean ± SE ribbon and line
+  # Mean +/- SE ribbon and line
   geom_ribbon(aes(ymin = VWC_mean - VWC_se, ymax = VWC_mean + VWC_se),
               alpha = 0.4, color = NA) +
   geom_line(linewidth = 1) +
 
   # Sampling timepoint annotations
   annotate("text", x = as.Date("2020-03-12"), y = 0.45,
-           label = lab_t0, size = 3, fontface = "bold", vjust = 1.1, hjust = 0.5) +
+           label = lab_t0, size = 3, fontface = "bold",
+           vjust = 1.1, hjust = 0.5) +
   annotate("text", x = as.Date("2020-04-13"), y = 0.45,
-           label = lab_t1, size = 3, fontface = "bold", vjust = 1.1, hjust = 0.5) +
+           label = lab_t1, size = 3, fontface = "bold",
+           vjust = 1.1, hjust = 0.5) +
 
-  scale_color_viridis_d(name = "Treatment") +
-  scale_fill_viridis_d(name = "Treatment") +
+  # P-value annotation (from AR(1) LME; see Fig1_Stats_VWC_PSI.R)
+  annotate("text", x = as.Date("2019-12-01"), y = 0.38,
+           label = "P[water] == 0.002", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+
+  scale_color_viridis_d(name = "Water") +
+  scale_fill_viridis_d(name = "Water") +
   scale_x_date(date_breaks = "1 month", date_labels = "%b %d") +
   labs(y = expression(bold(theta[v]) ~ bold("(m"^3*"/m"^3*")"))) +
   theme_minimal(base_size = 12) +
@@ -201,7 +213,7 @@ p_psi_log <- ggplot(daily_summary_full,
   annotate("rect", xmin = as.Date("2020-03-11"), xmax = as.Date("2020-04-14"),
            ymin = 1, ymax = 10000, alpha = 0.6, fill = shade_lab) +
 
-  # Mean ± SE ribbon (absolute values for log scale)
+  # Mean +/- SE ribbon (absolute values for log scale)
   geom_ribbon(aes(ymin = pmax(0.001, psi_abs_min),
                   ymax = pmax(0.001, psi_abs_max)),
               alpha = 0.4, color = NA) +
@@ -209,12 +221,19 @@ p_psi_log <- ggplot(daily_summary_full,
 
   # Sampling timepoint annotations
   annotate("text", x = as.Date("2020-03-12"), y = 10,
-           label = lab_t0, size = 3, fontface = "bold", vjust = 0.5, hjust = 0.5) +
+           label = lab_t0, size = 3, fontface = "bold",
+           vjust = 0.5, hjust = 0.5) +
   annotate("text", x = as.Date("2020-04-13"), y = 10,
-           label = lab_t1, size = 3, fontface = "bold", vjust = 0.5, hjust = 0.5) +
+           label = lab_t1, size = 3, fontface = "bold",
+           vjust = 0.5, hjust = 0.5) +
 
-  scale_color_viridis_d(name = "Treatment") +
-  scale_fill_viridis_d(name = "Treatment") +
+  # P-value annotation (from AR(1) LME; see Fig1_Stats_VWC_PSI.R)
+  annotate("text", x = as.Date("2019-12-01"), y = 5000,
+           label = "P[water] == 0.002", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+
+  scale_color_viridis_d(name = "Water") +
+  scale_fill_viridis_d(name = "Water") +
   scale_y_log10(
     breaks = c(1, 10, 100, 1000),
     labels = label_number(accuracy = 1, big.mark = ","),
@@ -237,5 +256,7 @@ p_psi_log <- ggplot(daily_summary_full,
 combined_plot <- p_vwc / plot_spacer() / p_psi_log +
   plot_layout(heights = c(1, 0.1, 1))
 
-ggsave("./figures/Fig1_VWC_MatricPotential.svg", combined_plot,
+ggsave("./figures/Fig1AB_VWC_MatricPotential.svg", combined_plot,
        width = 6.25, height = 4, device = "svg")
+
+cat("Saved: ./figures/Fig1AB_VWC_MatricPotential.svg\n")
