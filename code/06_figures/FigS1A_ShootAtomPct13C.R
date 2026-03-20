@@ -1,36 +1,38 @@
-# =============================================================================
-# Fig. S1A — Atom % ¹³C in aboveground biomass under precipitation treatments
+###############################################################################
+#  FIGURE S1 PANEL A: Atom % 13C in Aboveground Biomass
+#  -------------------------------------------------------------------------
+#  Boxplot of atom % 13C in aboveground biomass under Average and Reduced
+#  precipitation treatments at T0 (March 12) and T1 (April 13), 2020.
+#  Unlabeled 12C control samples shown in gray for reference only.
 #
-# Description: Visualizes and statistically tests atom % ¹³C in aboveground
-#              biomass at two sampling timepoints (Mar 12, Apr 13) under average
-#              and reduced precipitation treatments. Unlabeled (12C) controls
-#              are shown in gray for reference but excluded from statistical
-#              analyses. Automatically selects between original and
-#              log-transformed response based on assumption testing
-#              (Shapiro-Wilk, Levene's).
+#  Statistical analyses performed on 13C-labeled samples only
+#  (Average: n = 5, Reduced: n = 6).
 #
-# Data:   Download from Zenodo [https://doi.org/XXXXXXXXXX] and place in ./data/
-#          Required file: irms/abvgnd_irms.txt
-# Output: ./figures/figS1A_shoot_atom_pct_13C.svg
-# =============================================================================
+#  Statistical analysis: see FigS1A_Stats_ShootAtom13C.R
+#  (two-way mixed-effects ANOVA; P_water = 0.070, P_time < 0.001,
+#  P_water x time = 0.564)
+#
+#  Input:  ./data/irms/abvgnd_irms.txt
+#  Output: ./figures/FigS1A_ShootAtom13C.svg
+#
+#  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
+#  repo root, or update the file paths below to match your local structure.
+#  See README.md for full instructions.
+###############################################################################
 
 library(tidyverse)
-library(car)
-library(emmeans)
-library(lme4)
-library(lmerTest)
 
-# -----------------------------------------------------------------------------
-# Load and prepare data
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 1: LOAD AND PREPARE DATA
+###############################################################################
 
 shoot <- read.table(
-  file   = "./irms/abvgnd_irms.txt",
+  file   = "./data/irms/abvgnd_irms.txt",
   sep    = "\t",
   header = TRUE
 )
 
-# Unlabeled (12C) controls — shown in figure for background reference only
+# Unlabeled 12C controls — shown for background reference, excluded from stats
 shoot_12c <- shoot %>%
   filter(Isotope == "C12" & Labeling == "L4") %>%
   mutate(
@@ -68,9 +70,11 @@ shoot_combined <- bind_rows(shoot_13c, shoot_12c) %>%
     Harvest   = factor(Harvest,   levels = c("Mar 12", "Apr 13"))
   )
 
-# -----------------------------------------------------------------------------
-# Figure (unlabeled controls shown in gray)
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 2: FIGURE S1A
+#  P-values from two-way mixed-effects ANOVA on 13C-labeled samples only.
+#  See FigS1A_Stats_ShootAtom13C.R for full statistical output.
+###############################################################################
 
 fig_shoot_13c <- ggplot(
   shoot_combined,
@@ -87,10 +91,22 @@ fig_shoot_13c <- ggplot(
     size     = 2,
     alpha    = 0.5
   ) +
+
+  # P-value annotations (from lmerTest ANOVA; see FigS1A_Stats_ShootAtom13C.R)
+  annotate("text", x = 0.6, y = 12.5,
+           label = "P[water] == 0.070", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+  annotate("text", x = 0.6, y = 11.5,
+           label = "P[time] < 0.001", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+  annotate("text", x = 0.6, y = 10.5,
+           label = "P[water %*% time] == 0.564", parse = TRUE,
+           size = 3.5, fontface = "italic", hjust = 0) +
+
   scale_fill_manual(values = c(
     "Unlabeled" = "gray80",
-    "Average"   = "#440154FF",  # Viridis dark purple
-    "Reduced"   = "#FDE725FF"   # Viridis yellow
+    "Average"   = "#440154FF",
+    "Reduced"   = "#FDE725FF"
   )) +
   labs(
     x    = "Timepoint",
@@ -103,100 +119,12 @@ fig_shoot_13c <- ggplot(
     legend.position = "top"
   )
 
-fig_shoot_13c
-
 ggsave(
-  "./figures/figS1A_shoot_atom_pct_13C.svg",
+  "./figures/FigS1A_ShootAtom13C.svg",
   fig_shoot_13c,
   width  = 4,
   height = 4,
-  dpi    = 300
+  device = "svg"
 )
 
-# -----------------------------------------------------------------------------
-# Statistical analysis - mixed-effects model with assumption testing
-# (13C-labeled samples only)
-# -----------------------------------------------------------------------------
-
-shoot_13c$atm_pct_13C_log <- log(shoot_13c$atm_pct_13C)
-
-m_orig <- lmer(atm_pct_13C     ~ Treatment * Harvest + (1 | Plot), data = shoot_13c)
-m_log  <- lmer(atm_pct_13C_log ~ Treatment * Harvest + (1 | Plot), data = shoot_13c)
-
-# Normality of residuals
-shap_orig <- shapiro.test(residuals(m_orig))
-shap_log  <- shapiro.test(residuals(m_log))
-cat("Shapiro-Wilk - original: p =", round(shap_orig$p.value, 4),
-    "| log: p =",                    round(shap_log$p.value,  4), "\n")
-
-# Homogeneity of variance
-lev_orig <- leveneTest(atm_pct_13C     ~ Treatment * Harvest, data = shoot_13c)
-lev_log  <- leveneTest(atm_pct_13C_log ~ Treatment * Harvest, data = shoot_13c)
-cat("Levene's test - original: p =", round(lev_orig[["Pr(>F)"]][1], 4),
-    "| log: p =",                     round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
-
-# Select scale: prefer log if it improves normality; fall back to log as default
-# when neither passes, since atom % 13C values are typically right-skewed
-if (shap_log$p.value > shap_orig$p.value && shap_log$p.value > 0.05) {
-  use_log <- TRUE
-  cat("-> Using LOG-TRANSFORMED data (better normality)\n\n")
-} else if (shap_orig$p.value > 0.05) {
-  use_log <- FALSE
-  cat("-> Using ORIGINAL data (assumptions adequate)\n\n")
-} else if (lev_log[["Pr(>F)"]][1] > lev_orig[["Pr(>F)"]][1]) {
-  use_log <- TRUE
-  cat("-> Using LOG-TRANSFORMED data (better variance homogeneity)\n\n")
-} else {
-  use_log <- TRUE
-  cat("-> Using LOG-TRANSFORMED data (default for isotope data with poor normality)\n\n")
-}
-
-final_model <- if (use_log) m_log else m_orig
-
-# ANOVA table (Type III)
-anova_tbl     <- anova(final_model, type = 3)
-interaction_p <- anova_tbl["Treatment:Harvest", "Pr(>F)"]
-print(anova_tbl)
-
-# -----------------------------------------------------------------------------
-# Post-hoc comparisons
-# -----------------------------------------------------------------------------
-
-if (!is.na(interaction_p) && interaction_p < 0.05) {
-  cat("\nSignificant interaction - comparing treatments within each harvest:\n\n")
-  emm <- emmeans(final_model, ~ Treatment | Harvest)
-
-  if (use_log) {
-    cat("Pairwise contrasts (log scale):\n")
-    print(pairs(emm, adjust = "bonferroni"))
-    cat("\nBack-transformed ratios (original scale):\n")
-    print(pairs(emm, type = "response", adjust = "bonferroni"))
-    cat("\nEstimated means (back-transformed):\n")
-    print(emmeans(final_model, ~ Treatment * Harvest, type = "response"))
-  } else {
-    print(pairs(emm, adjust = "bonferroni"))
-    cat("\nEstimated means:\n")
-    print(emmeans(final_model, ~ Treatment * Harvest))
-  }
-} else {
-  cat("\nNo significant interaction - testing main effects:\n\n")
-  cat("Treatment effect:\n")
-  print(pairs(emmeans(final_model, ~ Treatment), adjust = "bonferroni"))
-  cat("\nHarvest effect:\n")
-  print(pairs(emmeans(final_model, ~ Harvest), adjust = "bonferroni"))
-}
-
-# -----------------------------------------------------------------------------
-# Descriptive statistics (original scale)
-# -----------------------------------------------------------------------------
-
-cat("\n--- Descriptive statistics (original scale) ---\n")
-shoot_13c %>%
-  group_by(Treatment, Harvest) %>%
-  summarise(
-    n    = n(),
-    mean = round(mean(atm_pct_13C, na.rm = TRUE), 4),
-    sd   = round(sd(atm_pct_13C,   na.rm = TRUE), 4),
-    .groups = "drop"
-  ) %>%
-  print()
+cat("Saved: ./figures/FigS1A_ShootAtom13C.svg\n")
