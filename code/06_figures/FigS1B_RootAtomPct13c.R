@@ -1,39 +1,42 @@
-# =============================================================================
-# Fig. S1B — Atom % ¹³C in root biomass under precipitation treatments
+###############################################################################
+#  FIGURE S1 PANEL B: Atom % 13C in Root Biomass
+#  -------------------------------------------------------------------------
+#  Boxplot of atom % 13C in root biomass under Average and Reduced
+#  precipitation treatments at T0 (March 12) and T1 (April 13), 2020.
+#  Unlabeled 12C control samples shown in gray for reference only.
 #
-# Description: Visualizes and statistically tests atom % ¹³C in root biomass
-#              at two sampling timepoints (Mar 12, Apr 13) under average and
-#              reduced precipitation treatments. Unlabeled (¹²C) controls are
-#              shown in gray for reference but excluded from statistical analyses.
-#              Automatically selects between original and log-transformed
-#              response based on assumption testing (Shapiro-Wilk, Levene's).
+#  Statistical analyses performed on 13C-labeled samples only
+#  (Average: n = 4, Reduced: n = 4-5).
 #
-# Data:   Download from Zenodo [https://doi.org/XXXXXXXXXX] and place in ./data/
-#          Required file: irms/root_irms_l4.txt
-# Output: ./figures/figS1B_root_atom_pct_13C.svg
+#  Key results:
+#    Treatment (Water):    p = 0.332
+#    Water x time:         p = 0.925
 #
-# Author: Nayela Zeba
-# Date:   2026
-# =============================================================================
+#  Input:  ./data/irms/root_irms_l4.txt
+#  Output: ./figures/FigS1B_RootAtom13C.svg
+#
+#  DATA FILES: Download from Zenodo [DOI] and place in a /data folder at the
+#  repo root, or update the file paths below to match your local structure.
+#  See README.md for full instructions.
+###############################################################################
 
 library(tidyverse)
-library(car)
-library(emmeans)
-library(lme4)
 library(lmerTest)
+library(emmeans)
+library(car)
 
-# -----------------------------------------------------------------------------
-# Load and prepare data
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 1: LOAD AND PREPARE DATA
+###############################################################################
 
 root <- read.table(
-  file      = "./irms/root_irms_l4.txt",
+  file      = "./data/irms/root_irms_l4.txt",
   sep       = "\t",
   header    = TRUE,
   row.names = 1
 )
 
-# Unlabeled (12C) controls — shown in figure for background reference only
+# Unlabeled 12C controls — shown for background reference, excluded from stats
 root_12c <- root %>%
   filter(Isotope == "C12" & Labeling == "L4") %>%
   mutate(
@@ -71,9 +74,10 @@ root_combined <- bind_rows(root_2020, root_12c) %>%
     Harvest   = factor(Harvest,   levels = c("Mar 12", "Apr 13"))
   )
 
-# -----------------------------------------------------------------------------
-# Figure (unlabeled controls shown in gray)
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 2: FIGURE S1B
+#  P-values from two-way mixed-effects ANOVA on 13C-labeled samples only.
+###############################################################################
 
 fig_root_13c <- ggplot(
   root_combined,
@@ -90,10 +94,19 @@ fig_root_13c <- ggplot(
     size     = 2,
     alpha    = 0.5
   ) +
+
+  # P-value annotations (from lmerTest ANOVA on 13C samples only)
+  annotate("text", x = 0.6, y = 4.3,
+           label = "P[water] == 0.332", parse = TRUE,
+           size = 3.5, fontface = "bold", hjust = 0) +
+  annotate("text", x = 0.6, y = 3.9,
+           label = "P[water %*% time] == 0.925", parse = TRUE,
+           size = 3.5, fontface = "italic", hjust = 0) +
+
   scale_fill_manual(values = c(
     "Unlabeled" = "gray80",
-    "Average"   = "#440154FF",  # Viridis dark purple
-    "Reduced"   = "#FDE725FF"   # Viridis yellow
+    "Average"   = "#440154FF",
+    "Reduced"   = "#FDE725FF"
   )) +
   labs(
     x    = "Timepoint",
@@ -106,20 +119,21 @@ fig_root_13c <- ggplot(
     legend.position = "none"
   )
 
-fig_root_13c
-
 ggsave(
-  "./figures/figS1B_root_atom_pct_13C.svg",
+  "./figures/FigS1B_RootAtom13C.svg",
   fig_root_13c,
   width  = 3,
   height = 3,
-  dpi    = 300
+  device = "svg"
 )
 
-# -----------------------------------------------------------------------------
-# Statistical analysis - mixed-effects model with assumption testing
-# (13C-labeled samples only)
-# -----------------------------------------------------------------------------
+cat("Saved: ./figures/FigS1B_RootAtom13C.svg\n")
+
+###############################################################################
+# SECTION 3: STATISTICAL ANALYSIS
+#  Two-way mixed-effects ANOVA on 13C-labeled samples only.
+#  Plot as random intercept; log-transformation selected by assumption testing.
+###############################################################################
 
 root_2020$atm_pct_13C_log <- log(root_2020$atm_pct_13C)
 
@@ -135,11 +149,10 @@ cat("Shapiro-Wilk - original: p =", round(shap_orig$p.value, 4),
 # Homogeneity of variance
 lev_orig <- leveneTest(atm_pct_13C     ~ Treatment * Harvest, data = root_2020)
 lev_log  <- leveneTest(atm_pct_13C_log ~ Treatment * Harvest, data = root_2020)
-cat("Levene's test - original: p =", round(lev_orig[["Pr(>F)"]][1], 4),
-    "| log: p =",                     round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
+cat("Levene's - original: p =", round(lev_orig[["Pr(>F)"]][1], 4),
+    "| log: p =",                round(lev_log[["Pr(>F)"]][1],  4), "\n\n")
 
-# Select scale: prefer log if it improves normality; fall back to log as default
-# when neither passes, since atom % 13C values are typically right-skewed
+# Select scale using automated criterion
 if (shap_log$p.value > shap_orig$p.value && shap_log$p.value > 0.05) {
   use_log <- TRUE
   cat("-> Using LOG-TRANSFORMED data (better normality)\n\n")
@@ -156,19 +169,18 @@ if (shap_log$p.value > shap_orig$p.value && shap_log$p.value > 0.05) {
 
 final_model <- if (use_log) m_log else m_orig
 
-# ANOVA table (Type III)
+# ANOVA table
 anova_tbl     <- anova(final_model, type = 3)
 interaction_p <- anova_tbl["Treatment:Harvest", "Pr(>F)"]
 print(anova_tbl)
 
-# -----------------------------------------------------------------------------
-# Post-hoc comparisons
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 4: POST-HOC COMPARISONS
+###############################################################################
 
 if (!is.na(interaction_p) && interaction_p < 0.05) {
   cat("\nSignificant interaction - comparing treatments within each harvest:\n\n")
   emm <- emmeans(final_model, ~ Treatment | Harvest)
-
   if (use_log) {
     cat("Pairwise contrasts (log scale):\n")
     print(pairs(emm, adjust = "bonferroni"))
@@ -189,11 +201,11 @@ if (!is.na(interaction_p) && interaction_p < 0.05) {
   print(pairs(emmeans(final_model, ~ Harvest), adjust = "bonferroni"))
 }
 
-# -----------------------------------------------------------------------------
-# Descriptive statistics (original scale)
-# -----------------------------------------------------------------------------
+###############################################################################
+# SECTION 5: DESCRIPTIVE STATISTICS
+###############################################################################
 
-cat("\n--- Descriptive statistics (original scale) ---\n")
+cat("\n=== Descriptive statistics (original scale) ===\n")
 root_2020 %>%
   group_by(Treatment, Harvest) %>%
   summarise(
