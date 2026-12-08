@@ -11,7 +11,8 @@
 #
 # Also produces:
 #   - the values in Table S3 (average, reduced with all sources, and the
-#     mean and range of the 36 subsets) (Step 4)
+#     mean and range of the 36 subsets) (Step 4), and Table S3 formatted as
+#     in the Supplement (Step 7)
 #   - the number of subsets above average precipitation, given in each
 #     panel of Fig. S2 (Step 5)
 #
@@ -20,7 +21,8 @@
 #   data/half_equal_rep_subsets_16S.rds  16S, reduced, 36 subsets
 #   data/eaf_ITS.rds                     ITS2, average and reduced, all sources
 #   data/half_equal_rep_subsets_ITS.rds  ITS2, reduced, 36 subsets
-# Output: figures/figS2_qsip_equal_replication.pdf
+# Outputs: figures/figS2_qsip_equal_replication.pdf
+#          figures/tableS3_qsip_counts.csv
 #
 ###############################################################################
 
@@ -205,5 +207,52 @@ figS2 <- ggplot(ranked_plot, aes(x = rank, y = value)) +
 dir.create("figures", showWarnings = FALSE)
 ggsave("figures/figS2_qsip_equal_replication.pdf", figS2,
        width = 10, height = 9, device = cairo_pdf)
+
+
+###############################################################################
+# STEP 7. Table S3, formatted as in the Supplement
+###############################################################################
+# One row per marker x timepoint x treatment. Subsampled rows show
+# "mean (min-max)" across the 36 subsets; counts are rounded to whole numbers
+# and % consumers to one decimal.
+# n = number of SIP sources (13C-labeled + unlabeled):
+#     average 5 + 5 = 10; reduced 6 + 6 = 12; reduced, subsampled 5 + 5 = 10.
+
+mean_range <- function(x, digits) {
+  sprintf(paste0("%.", digits, "f (%.", digits, "f–%.", digits, "f)"),
+          mean(x), min(x), max(x))
+}
+
+tableS3_formatted <- bind_rows(counts_16S, counts_ITS) %>%
+  mutate(Timepoint     = case_when(Harvest == "T0" ~ "Mar 12",
+                                   Harvest == "T1" ~ "Apr 13"),
+         Timepoint     = factor(Timepoint, levels = c("Mar 12", "Apr 13")),
+         Precipitation = case_when(set == "Average"              ~ "Average",
+                                   set == "Reduced, all sources" ~ "Reduced",
+                                   TRUE                          ~ "Reduced, subsampled"),
+         Precipitation = factor(Precipitation,
+                                levels = c("Average", "Reduced", "Reduced, subsampled")),
+         n_sources     = ifelse(Precipitation == "Reduced", 12, 10)) %>%
+  group_by(Marker, Timepoint, Precipitation, n = n_sources) %>%
+  summarise(
+    `SIP ASVs` = if (n() == 1) sprintf("%.0f", `SIP ASVs`)
+                 else mean_range(`SIP ASVs`, 0),
+    `Enriched (mean EAF > 0)` =
+      if (n() == 1) sprintf("%.0f", `Enriched (mean EAF > 0)`)
+      else mean_range(`Enriched (mean EAF > 0)`, 0),
+    `Consumers (lower 90% CI > 0)` =
+      if (n() == 1) sprintf("%.0f", `Consumers (lower 90% CI > 0)`)
+      else mean_range(`Consumers (lower 90% CI > 0)`, 0),
+    `% consumers` =
+      if (n() == 1) sprintf("%.1f", `Consumers (% of SIP ASVs)`)
+      else mean_range(`Consumers (% of SIP ASVs)`, 1),
+    .groups = "drop") %>%
+  arrange(Marker, Timepoint, Precipitation)
+
+write.csv(tableS3_formatted, "figures/tableS3_qsip_counts.csv",
+          row.names = FALSE)
+
+cat("\n===== Table S3 (formatted) =====\n")
+print(tableS3_formatted, n = Inf, width = Inf)
 
 sessionInfo()
