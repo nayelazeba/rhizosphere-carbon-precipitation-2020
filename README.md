@@ -4,9 +4,9 @@ Code and data for the soil water, plant growth, qSIP, microbial community compos
 
 > Zeba N, et al. Reduced precipitation alters microbial availability and uptake of grassland rhizosphere carbon. *Soil Biology and Biochemistry* (2026). https://doi.org/10.1016/j.soilbio.2026.110365
 
-Data archive: Zenodo, https://doi.org/10.5281/zenodo.18946494
-Code: https://github.com/nayelazeba/rhizosphere-carbon-precipitation-2020
-Sequence data: NCBI SRA, BioProject PRJNA1435433
+- Data archive (Zenodo): https://doi.org/10.5281/zenodo.18946494
+- Code (GitHub): https://github.com/nayelazeba/rhizosphere-carbon-precipitation-2020
+- Raw sequence data (NCBI SRA): BioProject [PRJNA1435433](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1435433)
 
 ## Repository layout
 
@@ -168,7 +168,7 @@ Per-date treatment comparisons are Holm-adjusted across the ten dates.
 
 ### `data/ps.cki.L4.16S.051325` and `data/ps.cki.L4.ITS.051325` (Fig. 3A–B, Figs. S3–S5)
 
-phyloseq objects (R `.rds` format, read with `readRDS()`) holding the ASV tables, taxonomy and sample data for 16S rRNA gene (bacteria) and ITS2 (fungi) amplicons. Each contains the unfractionated DNA samples and the SIP density fractions. Raw reads are in NCBI SRA (PRJNA1435433). [ADD: how ASVs were inferred, e.g. pipeline and taxonomy database.]
+phyloseq objects (R `.rds` format, read with `readRDS()`) holding the ASV tables, taxonomy and sample data for 16S rRNA gene (bacteria) and ITS2 (fungi) amplicons. Each contains the unfractionated DNA samples and the SIP density fractions. Raw reads are in NCBI SRA ([PRJNA1435433](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1435433)). [ADD: how ASVs were inferred, e.g. pipeline and taxonomy database.]
 
 Sample data columns used: `Plot`, `Water` (`H` = reduced), `Harvest` (`T0` = 12 March, `T1` = 13 April 2020), `Isotope` (collar: `12C` or `13C`). Unfractionated samples per timepoint: average 5 ¹³C + 5 unlabeled, reduced 6 + 6.
 
