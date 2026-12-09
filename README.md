@@ -4,7 +4,7 @@ Code and data for the soil water, plant growth, qSIP, microbial community compos
 
 > Zeba N, et al. Reduced precipitation alters microbial availability and uptake of grassland rhizosphere carbon. *Soil Biology and Biochemistry* (2026). https://doi.org/10.1016/j.soilbio.2026.110365
 
-- Data archive (Zenodo): https://doi.org/10.5281/zenodo.18946494
+- Data archive (Zenodo): https://doi.org/10.5281/zenodo.18946493 (all versions; always resolves to the latest). The files described here are version v2, https://doi.org/10.5281/zenodo.24985432; the paper cites version v1, 10.5281/zenodo.18946494.
 - Code (GitHub): https://github.com/nayelazeba/rhizosphere-carbon-precipitation-2020
 - Raw sequence data (NCBI SRA): BioProject [PRJNA1435433](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1435433)
 
