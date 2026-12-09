@@ -107,7 +107,7 @@ Each script runs on its own, from top to bottom. Figures are written to `figures
 
 ### `data/cki_vwc_derep.txt` (Fig. 1A–B, Fig. 5D)
 
-Tab-delimited soil moisture sensor record, Hopland Research and Extension Center, 2019–2020 growing season. [ADD: sensor model, depth, logging interval, number of plots per treatment, and what "derep" means for how the file was made.]
+Tab-delimited soil moisture record, Hopland Research and Extension Center, 2019–2020 growing season: volumetric water content at 0–5 cm depth, recorded every 2 hours by EC-5 probes on EM5b data loggers (Decagon Devices, Pullman, WA) in 16 plots (8 per precipitation treatment). Readings above the saturated water content (0.459 m³ m⁻³) are removed as sensor artifacts in the scripts.
 
 | Column | Description |
 |---|---|
@@ -115,7 +115,7 @@ Tab-delimited soil moisture sensor record, Hopland Research and Extension Center
 | `EpochTime` | Same time as Unix epoch seconds (not used) |
 | `Plot` | Plot ID (P01–P16) |
 | `Water` | Precipitation treatment: `full` (average) or `half` (reduced, 50%) |
-| `Row` | [ADD: sensor position, e.g. `upper`] (not used; all sensors in a plot are averaged) |
+| `Row` | Not used (all readings in a plot are averaged) |
 | `VWC` | Volumetric water content (m³ m⁻³) |
 
 The record starts in February 2018; the scripts use readings from 1 November 2019 onward.
@@ -133,7 +133,7 @@ Tab-delimited gravimetric water content of root-affected soil from the labeling 
 | `Isotope` | Collar: `C12` (unlabeled) or `C13` (labeled) |
 | `GWC` | Gravimetric water content (g water g⁻¹ dry soil) |
 
-[ADD any other columns in the file.]
+Other columns in the file are not used.
 
 ### `data/plant_biomass.txt` (Fig. 1D, Fig. S7)
 
@@ -148,7 +148,7 @@ Tab-delimited dry above-ground biomass per collar wedge, clipped at each harvest
 | `Isotope` | Collar: `C12` (unlabeled) or `C13` (labeled) |
 | `Abvgnd_Biomass_wt_g` | Dry above-ground biomass (g) |
 
-[ADD any other columns in the file.]
+Other columns in the file are not used.
 
 ### `data/plant_height.txt` (Fig. 1E)
 
@@ -162,13 +162,13 @@ Tab-delimited heights of the three tallest *Avena* plants in each plot, measured
 | `Replication` | Plant 1–3 within the plot on that date (not used) |
 | `H_cm` | Plant height (cm) |
 
-[ADD any other columns in the file.]
+Other columns in the file are not used.
 
 Per-date treatment comparisons are Holm-adjusted across the ten dates.
 
 ### `data/ps.cki.L4.16S.051325` and `data/ps.cki.L4.ITS.051325` (Fig. 3A–B, Figs. S3–S5)
 
-phyloseq objects (R `.rds` format, read with `readRDS()`) holding the ASV tables, taxonomy and sample data for 16S rRNA gene (bacteria) and ITS2 (fungi) amplicons. Each contains the unfractionated DNA samples and the SIP density fractions. Raw reads are in NCBI SRA ([PRJNA1435433](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1435433)). [ADD: how ASVs were inferred, e.g. pipeline and taxonomy database.]
+phyloseq objects (R `.rds` format, read with `readRDS()`) holding the ASV tables, taxonomy and sample data for 16S rRNA gene (bacteria) and ITS2 (fungi) amplicons. Each contains the unfractionated DNA samples and the SIP density fractions. Raw reads are in NCBI SRA ([PRJNA1435433](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1435433)). Reads were processed in QIIME 2 v2024.5: primers trimmed with cutadapt, and quality filtering, chimera removal and ASV inference with DADA2; ASVs observed fewer than two times in fewer than two samples were removed. Taxonomy was assigned with classify-sklearn, using SILVA 138 SSURef NR99 for 16S and UNITE v10.0 (04.04.2024) for ITS2. The 16S object still contains archaea, mitochondria and chloroplasts; the scripts remove them (7,628 bacterial ASVs remain). The ITS2 object holds 4,018 fungal ASVs.
 
 Sample data columns used: `Plot`, `Water` (`H` = reduced), `Harvest` (`T0` = 12 March, `T1` = 13 April 2020), `Isotope` (collar: `12C` or `13C`). Unfractionated samples per timepoint: average 5 ¹³C + 5 unlabeled, reduced 6 + 6.
 
@@ -252,7 +252,7 @@ Each network file (`.rds`) is a list with `nodes` (taxon IDs, prefixed `16S_` or
 
 ### Van Genuchten parameters
 
-The retention curve parameters for three plots (p1, p9, p13) are set in Step 3 of `Fig1AB_soil_moisture.R` and `Fig5D_transport_ratios.R`. [ADD: source of the parameter fits.]
+The van Genuchten parameters (θr, θs, α, n) for three intact soil cores collected next to plots 1, 9 and 13 (`p1`, `p9`, `p13` in the scripts) are set in Step 3 of `Fig1AB_soil_moisture.R` and `Fig5D_transport_ratios.R`. Each core was equilibrated on a pressure-plate apparatus at six matric potentials, and the parameters were fitted to its water-retention curve by minimizing the root-mean-square error between measured and predicted volumetric water content (Methods 2.7).
 
 ## Software
 
